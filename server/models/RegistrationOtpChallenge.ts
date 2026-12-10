@@ -1,6 +1,6 @@
-import { model, models, Schema } from "mongoose";
+import mongoose from "mongoose";
 
-const RegistrationOtpChallengeSchema = new Schema(
+const RegistrationOtpChallengeSchema = new mongoose.Schema(
   {
     phone: { type: String, required: true, unique: true, index: true },
     otpHash: { type: String, select: false },
@@ -15,5 +15,5 @@ const RegistrationOtpChallengeSchema = new Schema(
 );
 
 export const RegistrationOtpChallengeModel =
-  models.RegistrationOtpChallenge ||
-  model("RegistrationOtpChallenge", RegistrationOtpChallengeSchema);
+  mongoose.models.RegistrationOtpChallenge ||
+  mongoose.model("RegistrationOtpChallenge", RegistrationOtpChallengeSchema);
