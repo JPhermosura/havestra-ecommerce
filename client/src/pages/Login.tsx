@@ -92,18 +92,6 @@ export default function Login() {
     }
   };
 
-  const handleForgotPassword = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    event.preventDefault();
-    toast.info("Password reset is not available in the demo yet.");
-  };
-
-  const handleSocialLogin = async (provider: "Google" | "Facebook") => {
-    setIsSubmitting(true);
-    await new Promise(resolve => setTimeout(resolve, 800));
-    toast("Social sign-in is not implemented in this demo.");
-    setIsSubmitting(false);
-  };
-
   useEffect(() => {
     const destination = getDashboardPath(user?.role);
     const effectiveIsAuthenticated = isAuthenticated;
@@ -230,15 +218,8 @@ export default function Login() {
 
             {/* Role is auto-determined from email for demo flow */}
 
-            {/* Forgot Password */}
-            <div className="flex items-center justify-end text-sm">
-              <a
-                href="#"
-                onClick={handleForgotPassword}
-                className="text-emerald-600 hover:text-emerald-700 font-medium"
-              >
-                Forgot password?
-              </a>
+            <div className="text-right text-sm text-gray-500">
+              Password reset is not currently available.
             </div>
 
             {/* Submit Button */}
@@ -257,31 +238,6 @@ export default function Login() {
               )}
             </Button>
           </form>
-
-          {/* Divider */}
-          <div className="my-6 flex items-center gap-4">
-            <div className="flex-1 h-px bg-gray-200"></div>
-            <span className="text-gray-500 text-sm">or</span>
-            <div className="flex-1 h-px bg-gray-200"></div>
-          </div>
-
-          {/* Social Login */}
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={() => handleSocialLogin("Google")}
-              className="border border-gray-200 rounded-lg py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
-            >
-              Google
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSocialLogin("Facebook")}
-              className="border border-gray-200 rounded-lg py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
-            >
-              Facebook
-            </button>
-          </div>
 
           {/* Sign Up Link */}
           <p className="text-center text-sm text-gray-600 mt-6">
