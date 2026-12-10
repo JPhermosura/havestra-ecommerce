@@ -218,8 +218,13 @@ export default function Login() {
 
             {/* Role is auto-determined from email for demo flow */}
 
-            <div className="text-right text-sm text-gray-500">
-              Password reset is not currently available.
+            <div className="text-right text-sm">
+              <Link
+                href="/forgot-password"
+                className="font-medium text-emerald-600 hover:text-emerald-700"
+              >
+                Forgot password?
+              </Link>
             </div>
 
             {/* Submit Button */}

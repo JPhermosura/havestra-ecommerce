@@ -1,18 +1,21 @@
-import {
-  createHmac,
-  randomBytes,
-  randomInt,
-  timingSafeEqual,
-} from "node:crypto";
 import { UserModel } from "../models/User.js";
 import { RegistrationOtpChallengeModel } from "../models/RegistrationOtpChallenge.js";
-import { getJwtSecret } from "../utils/jwtSecret.js";
-
-const OTP_LIFETIME_MS = 10 * 60 * 1000;
-const PROOF_LIFETIME_MS = 10 * 60 * 1000;
-const RESEND_COOLDOWN_MS = 60 * 1000;
-const MAX_OTP_ATTEMPTS = 5;
-const UNISMS_SMS_URL = "https://unismsapi.com/api/sms";
+import {
+  createSixDigitOtp,
+  createSingleUseProof,
+  hashOtpValue,
+  hashesMatch,
+  isValidOtpPhone,
+  MAX_SMS_OTP_ATTEMPTS,
+  OTP_PROOF_LIFETIME_MS,
+  SMS_OTP_LIFETIME_MS,
+  SMS_OTP_RESEND_COOLDOWN_MS,
+} from "./otpSecurity.js";
+import {
+  getUniSmsConfig,
+  sendUniSms,
+  UniSmsError,
+} from "./uniSms.js";
 
 export class RegistrationOtpError extends Error {
   constructor(
@@ -24,94 +27,14 @@ export class RegistrationOtpError extends Error {
   }
 }
 
-function hashValue(purpose: string, phone: string, value: string) {
-  return createHmac("sha256", getJwtSecret())
-    .update(`${purpose}:${phone}:${value}`)
-    .digest("hex");
-}
-
-function hashesMatch(left: string, right: string) {
-  const leftBuffer = Buffer.from(left, "hex");
-  const rightBuffer = Buffer.from(right, "hex");
-  return (
-    leftBuffer.length === rightBuffer.length &&
-    timingSafeEqual(leftBuffer, rightBuffer)
-  );
-}
-
-function getUniSmsConfig() {
-  const apiKey = process.env.UNISMS_API_KEY?.trim();
-  const senderId = process.env.UNISMS_SENDER_ID?.trim() || "Unisoft";
-  if (!apiKey) {
-    throw new RegistrationOtpError(
-      "Phone verification is temporarily unavailable.",
-      503
-    );
-  }
-
-  return { apiKey, senderId };
-}
-
-async function sendUniSms(
-  config: ReturnType<typeof getUniSmsConfig>,
-  phone: string,
-  code: string
-) {
-  let response: Response;
+function getRegistrationSmsConfig() {
   try {
-    response = await fetch(UNISMS_SMS_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Basic ${Buffer.from(`${config.apiKey}:`).toString(
-          "base64"
-        )}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        recipient: phone,
-        content: `Your Havestra verification code is ${code}. It expires in 10 minutes.`,
-        sender_id: config.senderId,
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
-  } catch {
-    throw new RegistrationOtpError(
-      "Could not deliver the verification code. Please try again later.",
-      503
-    );
-  }
-
-  if (!response.ok || response.status !== 201) {
-    throw new RegistrationOtpError(
-      "Could not deliver the verification code. Please try again later.",
-      503
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new RegistrationOtpError(
-      "Could not deliver the verification code. Please try again later.",
-      503
-    );
-  }
-  if (
-    typeof payload !== "object" ||
-    payload === null ||
-    !("message" in payload) ||
-    typeof payload.message !== "object" ||
-    payload.message === null ||
-    !("status" in payload.message) ||
-    payload.message.status !== "pending" ||
-    !("fail_reason" in payload.message) ||
-    payload.message.fail_reason != null
-  ) {
-    throw new RegistrationOtpError(
-      "Could not deliver the verification code. Please try again later.",
-      503
-    );
+    return getUniSmsConfig();
+  } catch (error) {
+    if (error instanceof UniSmsError) {
+      throw new RegistrationOtpError(error.message, 503);
+    }
+    throw error;
   }
 }
 
@@ -125,22 +48,22 @@ function isDuplicateKeyError(error: unknown) {
 }
 
 export async function requestRegistrationOtp(phone: string) {
-  if (!/^09\d{9}$/.test(phone)) {
+  if (!isValidOtpPhone(phone)) {
     throw new RegistrationOtpError(
       "Phone number must start with 09 and contain 11 digits.",
       400
     );
   }
 
-  const config = getUniSmsConfig();
+  const config = getRegistrationSmsConfig();
   const existingUser = await UserModel.findOne({ phone }).select("_id");
   if (existingUser) return;
 
   const now = new Date();
-  const code = String(randomInt(100_000, 1_000_000));
-  const otpExpiresAt = new Date(now.getTime() + OTP_LIFETIME_MS);
-  const cooldownUntil = new Date(now.getTime() + RESEND_COOLDOWN_MS);
-  const otpHash = hashValue("registration-otp", phone, code);
+  const code = createSixDigitOtp();
+  const otpExpiresAt = new Date(now.getTime() + SMS_OTP_LIFETIME_MS);
+  const cooldownUntil = new Date(now.getTime() + SMS_OTP_RESEND_COOLDOWN_MS);
+  const otpHash = hashOtpValue("registration-otp", phone, code);
 
   let challenge;
   try {
@@ -166,7 +89,11 @@ export async function requestRegistrationOtp(phone: string) {
         },
         $setOnInsert: { phone },
       },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
+      {
+        returnDocument: "after",
+        upsert: true,
+        setDefaultsOnInsert: true,
+      }
     );
   } catch (error) {
     if (isDuplicateKeyError(error)) {
@@ -186,17 +113,24 @@ export async function requestRegistrationOtp(phone: string) {
   }
 
   try {
-    await sendUniSms(config, phone, code);
+    await sendUniSms(
+      config,
+      phone,
+      `Your Havestra verification code is ${code}. It expires in 10 minutes.`
+    );
   } catch (error) {
     console.error("[RegistrationOtp] SMS delivery failed", {
       errorName: error instanceof Error ? error.name : "Error",
     });
+    if (error instanceof UniSmsError) {
+      throw new RegistrationOtpError(error.message, 503);
+    }
     throw error;
   }
 }
 
 export async function verifyRegistrationOtp(phone: string, code: string) {
-  if (!/^09\d{9}$/.test(phone) || !/^\d{6}$/.test(code)) {
+  if (!isValidOtpPhone(phone) || !/^\d{6}$/.test(code)) {
     throw new RegistrationOtpError(
       "The verification code is invalid or expired.",
       400
@@ -208,15 +142,15 @@ export async function verifyRegistrationOtp(phone: string, code: string) {
     {
       phone,
       otpExpiresAt: { $gt: now },
-      attempts: { $lt: MAX_OTP_ATTEMPTS },
+      attempts: { $lt: MAX_SMS_OTP_ATTEMPTS },
     },
     { $inc: { attempts: 1 } },
-    { new: true }
+    { returnDocument: "after" }
   ).select("+otpHash");
 
   if (!challenge?.otpHash || !hashesMatch(
     challenge.otpHash,
-    hashValue("registration-otp", phone, code)
+    hashOtpValue("registration-otp", phone, code)
   )) {
     throw new RegistrationOtpError(
       "The verification code is invalid or expired.",
@@ -224,9 +158,9 @@ export async function verifyRegistrationOtp(phone: string, code: string) {
     );
   }
 
-  const registrationProof = randomBytes(32).toString("base64url");
-  const proofExpiresAt = new Date(Date.now() + PROOF_LIFETIME_MS);
-  const proofHash = hashValue("registration-proof", phone, registrationProof);
+  const registrationProof = createSingleUseProof();
+  const proofExpiresAt = new Date(Date.now() + OTP_PROOF_LIFETIME_MS);
+  const proofHash = hashOtpValue("registration-proof", phone, registrationProof);
   const updatedChallenge =
     await RegistrationOtpChallengeModel.findOneAndUpdate(
       {
@@ -242,7 +176,7 @@ export async function verifyRegistrationOtp(phone: string, code: string) {
         },
         $unset: { otpHash: 1, otpExpiresAt: 1 },
       },
-      { new: true }
+      { returnDocument: "after" }
     );
 
   if (!updatedChallenge) {
@@ -263,7 +197,7 @@ export async function consumeRegistrationProof(
 
   const result = await RegistrationOtpChallengeModel.deleteOne({
     phone,
-    registrationProofHash: hashValue(
+    registrationProofHash: hashOtpValue(
       "registration-proof",
       phone,
       registrationProof

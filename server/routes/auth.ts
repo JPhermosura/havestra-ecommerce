@@ -24,6 +24,12 @@ import {
   requestRegistrationOtp,
   verifyRegistrationOtp,
 } from "../services/registrationOtp.js";
+import {
+  completePasswordReset,
+  PasswordResetError,
+  requestPasswordResetOtp,
+  verifyPasswordResetOtp,
+} from "../services/passwordReset.js";
 
 const JWT_SECRET = getJwtSecret();
 const JWT_EXPIRES_IN = "7d";
@@ -91,6 +97,27 @@ const registrationOtpVerifyRateLimit = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many verification attempts. Please try again later." },
+});
+const passwordResetRequestRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many password reset requests. Please try again later." },
+});
+const passwordResetVerifyRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many verification attempts. Please try again later." },
+});
+const passwordResetCompleteRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many password reset attempts. Please try again later." },
 });
 const idUploadParser = multer({
   storage: multer.memoryStorage(),
@@ -224,6 +251,73 @@ router.post(
         errorName: error instanceof Error ? error.name : "Error",
       });
       return res.status(500).json({ error: "Unable to verify the code." });
+    }
+  }
+);
+
+router.post(
+  "/password-reset/otp/request",
+  passwordResetRequestRateLimit,
+  async (req, res) => {
+    try {
+      const phone = String(req.body?.phone || "").trim();
+      await requestPasswordResetOtp(phone);
+      return res.status(202).json({
+        message:
+          "If an account exists for this number, the request has been received. " +
+          "If you don't receive a code, wait before requesting another.",
+      });
+    } catch (error) {
+      if (error instanceof PasswordResetError) {
+        return res.status(error.statusCode).json({ error: error.message });
+      }
+      console.error("[PasswordReset] Request failed", {
+        errorName: error instanceof Error ? error.name : "Error",
+      });
+      return res.status(500).json({ error: "Unable to request a password reset code." });
+    }
+  }
+);
+
+router.post(
+  "/password-reset/otp/verify",
+  passwordResetVerifyRateLimit,
+  async (req, res) => {
+    try {
+      const phone = String(req.body?.phone || "").trim();
+      const code = String(req.body?.code || "").trim();
+      const resetProof = await verifyPasswordResetOtp(phone, code);
+      return res.json({ resetProof });
+    } catch (error) {
+      if (error instanceof PasswordResetError) {
+        return res.status(error.statusCode).json({ error: error.message });
+      }
+      console.error("[PasswordReset] Verification failed", {
+        errorName: error instanceof Error ? error.name : "Error",
+      });
+      return res.status(500).json({ error: "Unable to verify the code." });
+    }
+  }
+);
+
+router.post(
+  "/password-reset/complete",
+  passwordResetCompleteRateLimit,
+  async (req, res) => {
+    try {
+      const phone = String(req.body?.phone || "").trim();
+      const resetProof = String(req.body?.resetProof || "");
+      const newPassword = req.body?.newPassword;
+      await completePasswordReset(phone, resetProof, newPassword);
+      return res.json({ message: "Password reset successfully." });
+    } catch (error) {
+      if (error instanceof PasswordResetError) {
+        return res.status(error.statusCode).json({ error: error.message });
+      }
+      console.error("[PasswordReset] Completion failed", {
+        errorName: error instanceof Error ? error.name : "Error",
+      });
+      return res.status(500).json({ error: "Unable to reset the password." });
     }
   }
 );

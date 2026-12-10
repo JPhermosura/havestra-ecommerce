@@ -21,6 +21,7 @@ const Cart = lazy(() => import("@/pages/Cart"));
 const Checkout = lazy(() => import("@/pages/Checkout"));
 const Wishlist = lazy(() => import("@/pages/Wishlist"));
 const Login = lazy(() => import("@/pages/Login"));
+const PasswordReset = lazy(() => import("@/pages/PasswordReset"));
 const Register = lazy(() => import("@/pages/Register"));
 const Profile = lazy(() => import("@/pages/Profile"));
 const IdVerificationStatus = lazy(() => import("@/pages/IdVerificationStatus"));
@@ -97,6 +98,7 @@ function Router() {
           <Switch>
             {/* Public Routes - Auth Pages */}
             <Route path={"/login"} component={Login} />
+            <Route path={"/forgot-password"} component={PasswordReset} />
             <Route path={"/register"} component={Register} />
 
             {/* Home Page */}

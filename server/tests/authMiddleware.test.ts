@@ -28,16 +28,21 @@ function mockUser(user: Record<string, unknown>) {
 afterEach(() => vi.restoreAllMocks());
 
 describe("authentication middleware", () => {
-  it("rejects suspended users before calling protected routes", async () => {
-    mockUser({ _id: userId, role: "buyer", isSuspended: true });
+  it.each(["buyer", "admin"] as const)(
+    "rejects suspended %s accounts before calling protected routes",
+    async role => {
+      mockUser({ _id: userId, role, isSuspended: true });
 
-    const response = await request(createApp())
-      .get("/private")
-      .set(authHeader());
+      const response = await request(createApp())
+        .get("/private")
+        .set(authHeader());
 
-    expect(response.status).toBe(403);
-    expect(response.body.error).toBe("Account is suspended. Contact support.");
-  });
+      expect(response.status).toBe(403);
+      expect(response.body.error).toBe(
+        "Account is suspended. Contact support."
+      );
+    }
+  );
 
   it("returns a server error when the account lookup fails", async () => {
     vi.spyOn(UserModel, "findById").mockReturnValue({

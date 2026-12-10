@@ -15,6 +15,7 @@ const jwtSecret = process.env.JWT_SECRET || getJwtSecret();
 
 function createApp(role: "admin" | "buyer" | "seller") {
   const app = express();
+  app.use(express.json());
   app.use("/api/admin", adminRouter);
 
   vi.spyOn(UserModel, "findById").mockReturnValue({
@@ -119,6 +120,44 @@ describe("admin dashboard API", () => {
         },
       ],
     });
+
+  });
+
+  it.each(["buyer", "seller"] as const)(
+    "denies %s accounts access to admin management",
+    async role => {
+      const response = await request(createApp(role))
+        .post("/api/admin/create")
+        .set(authHeader())
+        .send({
+          email: "synthetic@example.test",
+          phone: "09123456780",
+          name: "Synthetic Admin",
+          password: "synthetic-password",
+        });
+
+      expect(response.status).toBe(403);
+      expect(response.body.error).toBe("Access denied");
+    }
+  );
+
+  it("preserves Admin access to the existing create-admin management route", async () => {
+    vi.spyOn(UserModel, "findOne").mockResolvedValue(null as never);
+    vi.spyOn(UserModel.prototype, "save").mockResolvedValue(undefined as never);
+    vi.spyOn(AuditModel, "create").mockResolvedValue({} as never);
+
+    const response = await request(createApp("admin"))
+      .post("/api/admin/create")
+      .set(authHeader())
+      .send({
+        email: "synthetic@example.test",
+        phone: "09123456780",
+        name: "Synthetic Admin",
+        password: "synthetic-password",
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.user.role).toBe("admin");
   });
 
   describe("admin audit API", () => {

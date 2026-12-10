@@ -54,6 +54,13 @@ interface AuthContextType {
   login: (phone: string, password: string) => Promise<User>;
   requestRegistrationOtp: (phone: string) => Promise<void>;
   verifyRegistrationOtp: (phone: string, code: string) => Promise<string>;
+  requestPasswordResetOtp: (phone: string) => Promise<void>;
+  verifyPasswordResetOtp: (phone: string, code: string) => Promise<string>;
+  completePasswordReset: (
+    phone: string,
+    resetProof: string,
+    newPassword: string
+  ) => Promise<void>;
   register: (
     phone: string,
     registrationProof: string,
@@ -283,6 +290,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const requestPasswordResetOtp = async (phone: string) => {
+    try {
+      await axios.post("/api/auth/password-reset/otp/request", { phone });
+    } catch (error: any) {
+      throw new Error(
+        error.response?.data?.error || "Could not request a password reset code."
+      );
+    }
+  };
+
+  const verifyPasswordResetOtp = async (phone: string, code: string) => {
+    try {
+      const response = await axios.post("/api/auth/password-reset/otp/verify", {
+        phone,
+        code,
+      });
+      const proof = response.data?.resetProof;
+      if (typeof proof !== "string" || proof.length === 0) {
+        throw new Error("Verification response did not include reset proof.");
+      }
+      return proof;
+    } catch (error: any) {
+      throw new Error(
+        error.response?.data?.error ||
+          error.message ||
+          "Could not verify the code."
+      );
+    }
+  };
+
+  const completePasswordReset = async (
+    phone: string,
+    resetProof: string,
+    newPassword: string
+  ) => {
+    try {
+      await axios.post("/api/auth/password-reset/complete", {
+        phone,
+        resetProof,
+        newPassword,
+      });
+    } catch (error: any) {
+      throw new Error(
+        error.response?.data?.error || "Could not reset the password."
+      );
+    }
+  };
+
   const register = async (
     phone: string,
     registrationProof: string,
@@ -427,6 +482,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         requestRegistrationOtp,
         verifyRegistrationOtp,
+        requestPasswordResetOtp,
+        verifyPasswordResetOtp,
+        completePasswordReset,
         register,
         logout,
         updateProfile,
@@ -456,6 +514,15 @@ export function useAuth() {
         throw new Error("AuthProvider not initialized");
       },
       verifyRegistrationOtp: async () => {
+        throw new Error("AuthProvider not initialized");
+      },
+      requestPasswordResetOtp: async () => {
+        throw new Error("AuthProvider not initialized");
+      },
+      verifyPasswordResetOtp: async () => {
+        throw new Error("AuthProvider not initialized");
+      },
+      completePasswordReset: async () => {
         throw new Error("AuthProvider not initialized");
       },
       register: async () => {
