@@ -50,6 +50,7 @@ const UserSchema = new Schema(
     name: { type: String, required: true },
     role: { type: String, enum: ["buyer", "seller", "admin"], default: "buyer" },
     phone: { type: String, required: true, unique: true, trim: true },
+    phoneVerifiedAt: { type: Date },
     address: { type: String },
     city: { type: String },
     country: { type: String },

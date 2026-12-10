@@ -6,6 +6,12 @@ import React, {
   useRef,
 } from "react";
 import axios from "axios";
+import {
+  AUTH_TOKEN_KEY,
+  AUTH_USER_KEY,
+  normalizeRole,
+  persistAuthSession,
+} from "./authSession";
 
 export interface User {
   id: string;
@@ -46,8 +52,11 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (phone: string, password: string) => Promise<User>;
+  requestRegistrationOtp: (phone: string) => Promise<void>;
+  verifyRegistrationOtp: (phone: string, code: string) => Promise<string>;
   register: (
     phone: string,
+    registrationProof: string,
     password: string,
     name: string,
     role?: "buyer" | "seller",
@@ -65,19 +74,6 @@ interface AuthContextType {
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-const AUTH_TOKEN_KEY = "token";
-const AUTH_USER_KEY = "user";
-
-function normalizeRole(role: any): User["role"] {
-  const rawRole = String(role ?? "buyer")
-    .trim()
-    .toLowerCase();
-  if (rawRole === "seller" || rawRole === "buyer" || rawRole === "admin") {
-    return rawRole as User["role"];
-  }
-  return "buyer";
-}
 
 function normalizeUser(userData: any): User {
   return {
@@ -205,6 +201,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     console.debug("[Auth] isAuthenticated set to", !!user);
   }, [user]);
 
+  const persistSession = (responseToken: string, userData: any) => {
+    const normalizedUser = persistAuthSession(responseToken, userData);
+    setToken(responseToken);
+    setUser(normalizedUser);
+    setIsAuthenticated(true);
+    authErrorHandled.current = false;
+    return normalizedUser;
+  };
+
   const login = async (phone: string, password: string) => {
     if (isLoading) {
       console.debug(
@@ -223,26 +228,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error("Login response missing token or user");
       }
 
-      const normalizedRole = normalizeRole(userData.role);
-      const normalizedUser: User = {
-        ...userData,
-        role: normalizedRole,
-        isFarmer:
-          userData.isFarmer ??
-          (normalizedRole === "seller" ||
-            String(userData.email || "").toLowerCase().includes("farmer")),
-      };
-
-      setAxiosAuthToken(responseToken);
-      setToken(responseToken);
-      setUser(normalizedUser);
-      setIsAuthenticated(true);
-      authErrorHandled.current = false;
-
-      localStorage.setItem(AUTH_TOKEN_KEY, responseToken);
-      localStorage.setItem(AUTH_USER_KEY, JSON.stringify(normalizedUser));
-
-      return normalizedUser;
+      return persistSession(responseToken, userData);
     } catch (error: any) {
       let errorMessage = "Login failed. Please try again.";
 
@@ -267,8 +253,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const requestRegistrationOtp = async (phone: string) => {
+    try {
+      await axios.post("/api/auth/register/otp/request", { phone });
+    } catch (error: any) {
+      throw new Error(
+        error.response?.data?.error || "Could not request a verification code."
+      );
+    }
+  };
+
+  const verifyRegistrationOtp = async (phone: string, code: string) => {
+    try {
+      const response = await axios.post("/api/auth/register/otp/verify", {
+        phone,
+        code,
+      });
+      const proof = response.data?.registrationProof;
+      if (typeof proof !== "string" || proof.length === 0) {
+        throw new Error("Verification response did not include registration proof.");
+      }
+      return proof;
+    } catch (error: any) {
+      throw new Error(
+        error.response?.data?.error ||
+          error.message ||
+          "Could not verify the code."
+      );
+    }
+  };
+
   const register = async (
     phone: string,
+    registrationProof: string,
     password: string,
     name: string,
     role?: "buyer" | "seller",
@@ -281,7 +298,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     idConsent?: boolean,
     onUploadProgress?: (progress: number) => void
   ) => {
-    if (!phone || !password || !name) {
+    if (!phone || !registrationProof || !password || !name) {
       throw new Error("Name, phone number, and password are required");
     }
 
@@ -308,6 +325,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const formData = new FormData();
       formData.append("phone", phone.trim());
+      formData.append("registrationProof", registrationProof);
       formData.append("password", password);
       formData.append("name", name.trim());
       formData.append("role", role || "buyer");
@@ -326,19 +344,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (event.total) onUploadProgress?.(Math.round((event.loaded / event.total) * 100));
         },
       });
-      const { user: userData } = response.data;
-
-      const normalizedRole = normalizeRole(userData.role);
-      const normalizedUser: User = {
-        ...userData,
-        role: normalizedRole,
-        isFarmer:
-          userData.isFarmer ??
-          (normalizedRole === "seller" ||
-            String(userData.email || "").toLowerCase().includes("farmer")),
-      };
-
-      return normalizedUser;
+      const responseToken = response.data?.token;
+      const userData = response.data?.user;
+      if (!responseToken || !userData) {
+        throw new Error("Registration response missing token or user");
+      }
+      return persistSession(responseToken, userData);
     } catch (error: any) {
       throw new Error(error.response?.data?.error || "Registration failed");
     }
@@ -414,6 +425,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated,
         isLoading,
         login,
+        requestRegistrationOtp,
+        verifyRegistrationOtp,
         register,
         logout,
         updateProfile,
@@ -437,6 +450,12 @@ export function useAuth() {
       isAuthenticated: false,
       isLoading: false,
       login: async () => {
+        throw new Error("AuthProvider not initialized");
+      },
+      requestRegistrationOtp: async () => {
+        throw new Error("AuthProvider not initialized");
+      },
+      verifyRegistrationOtp: async () => {
         throw new Error("AuthProvider not initialized");
       },
       register: async () => {

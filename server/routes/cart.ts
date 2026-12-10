@@ -1,11 +1,11 @@
 import { Router } from "express";
 import { ProductModel } from "../models/Product.js";
 import { UserModel } from "../models/User.js";
-import { requireAuth, AuthRequest } from "../middleware/auth.js";
+import { requireAuth, requireRole, AuthRequest } from "../middleware/auth.js";
 
 const router = Router();
 
-router.get("/", requireAuth, async (req: AuthRequest, res) => {
+router.get("/", requireAuth, requireRole("buyer"), async (req: AuthRequest, res) => {
   const user = await UserModel.findById(req.user._id);
   if (!user) {
     return res.status(404).json({ error: "User not found" });
@@ -13,7 +13,7 @@ router.get("/", requireAuth, async (req: AuthRequest, res) => {
   return res.json({ items: user.cart || [] });
 });
 
-router.post("/", requireAuth, async (req: AuthRequest, res) => {
+router.post("/", requireAuth, requireRole("buyer"), async (req: AuthRequest, res) => {
   const user = await UserModel.findById(req.user._id);
   if (!user) {
     return res.status(404).json({ error: "User not found" });
@@ -56,7 +56,7 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
   return res.json({ items: user.cart });
 });
 
-router.delete("/:id", requireAuth, async (req: AuthRequest, res) => {
+router.delete("/:id", requireAuth, requireRole("buyer"), async (req: AuthRequest, res) => {
   const user = await UserModel.findById(req.user._id);
   if (!user) {
     return res.status(404).json({ error: "User not found" });
@@ -68,7 +68,7 @@ router.delete("/:id", requireAuth, async (req: AuthRequest, res) => {
   return res.json({ items: user.cart });
 });
 
-router.put("/:id", requireAuth, async (req: AuthRequest, res) => {
+router.put("/:id", requireAuth, requireRole("buyer"), async (req: AuthRequest, res) => {
   const user = await UserModel.findById(req.user._id);
   if (!user) {
     return res.status(404).json({ error: "User not found" });
@@ -91,7 +91,7 @@ router.put("/:id", requireAuth, async (req: AuthRequest, res) => {
   return res.json({ items: user.cart });
 });
 
-router.post("/clear", requireAuth, async (req: AuthRequest, res) => {
+router.post("/clear", requireAuth, requireRole("buyer"), async (req: AuthRequest, res) => {
   const user = await UserModel.findById(req.user._id);
   if (!user) {
     return res.status(404).json({ error: "User not found" });

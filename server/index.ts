@@ -30,6 +30,7 @@ import { createCorsOptions, resolveServerHost } from "./utils/networkConfig.js";
 import { resolveMongoUri } from "./utils/databaseConfig.js";
 
 const app = express();
+app.set("trust proxy", process.env.NODE_ENV === "production" ? 1 : false);
 assertPrivateStoragePath();
 app.use(cors(createCorsOptions()));
 app.use("/api/webhooks", idVerificationRoutes);

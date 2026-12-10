@@ -18,6 +18,12 @@ import { canResubmitIdDocuments, pickUserEditableProfileFields } from "../servic
 import { ID_DOCUMENT_RETENTION_DAYS } from "../../shared/const.js";
 import { getJwtSecret } from "../utils/jwtSecret.js";
 import { IdDocumentStorageUnavailableError } from "../services/supabaseIdDocumentStorage.js";
+import {
+  consumeRegistrationProof,
+  RegistrationOtpError,
+  requestRegistrationOtp,
+  verifyRegistrationOtp,
+} from "../services/registrationOtp.js";
 
 const JWT_SECRET = getJwtSecret();
 const JWT_EXPIRES_IN = "7d";
@@ -71,6 +77,20 @@ const retryRateLimit = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many ID resubmissions. Please try again later." },
+});
+const registrationOtpRequestRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many verification code requests. Please try again later." },
+});
+const registrationOtpVerifyRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many verification attempts. Please try again later." },
 });
 const idUploadParser = multer({
   storage: multer.memoryStorage(),
@@ -165,6 +185,49 @@ router.post("/login", async (req, res) => {
   }
 });
 
+router.post(
+  "/register/otp/request",
+  registrationOtpRequestRateLimit,
+  async (req, res) => {
+    try {
+      const phone = String(req.body?.phone || "").trim();
+      await requestRegistrationOtp(phone);
+      return res.status(202).json({
+        message: "If this number can be registered, a verification code will be sent.",
+      });
+    } catch (error) {
+      if (error instanceof RegistrationOtpError) {
+        return res.status(error.statusCode).json({ error: error.message });
+      }
+      console.error("[RegistrationOtp] Request failed", {
+        errorName: error instanceof Error ? error.name : "Error",
+      });
+      return res.status(500).json({ error: "Unable to request a verification code." });
+    }
+  }
+);
+
+router.post(
+  "/register/otp/verify",
+  registrationOtpVerifyRateLimit,
+  async (req, res) => {
+    try {
+      const phone = String(req.body?.phone || "").trim();
+      const code = String(req.body?.code || "").trim();
+      const registrationProof = await verifyRegistrationOtp(phone, code);
+      return res.json({ registrationProof });
+    } catch (error) {
+      if (error instanceof RegistrationOtpError) {
+        return res.status(error.statusCode).json({ error: error.message });
+      }
+      console.error("[RegistrationOtp] Verification failed", {
+        errorName: error instanceof Error ? error.name : "Error",
+      });
+      return res.status(500).json({ error: "Unable to verify the code." });
+    }
+  }
+);
+
 router.post("/register", identityRateLimit, parseIdUpload, async (req, res) => {
   const savedDocumentKeys: string[] = [];
   let createdUserId: string | undefined;
@@ -179,6 +242,7 @@ router.post("/register", identityRateLimit, parseIdUpload, async (req, res) => {
       farmLocation,
       idType,
       idConsent,
+      registrationProof,
     } = req.body;
 
     const normalizedRole = String(role || "buyer").trim().toLowerCase();
@@ -245,6 +309,16 @@ router.post("/register", identityRateLimit, parseIdUpload, async (req, res) => {
       }
     }
 
+    const proofConsumed = await consumeRegistrationProof(
+      normalizedPhone,
+      String(registrationProof || "")
+    );
+    if (!proofConsumed) {
+      return res.status(400).json({
+        error: "Verify your phone number before creating an account.",
+      });
+    }
+
     let frontBuffer: Buffer | undefined;
     let backBuffer: Buffer | undefined;
     let idNameConsistent: boolean | null = null;
@@ -277,6 +351,7 @@ router.post("/register", identityRateLimit, parseIdUpload, async (req, res) => {
       role: normalizedRole,
       isFarmer: normalizedRole === "seller",
       isSellerApproved: normalizedRole !== "seller",
+      phoneVerifiedAt: now,
       farmName: normalizedRole === "seller" ? String(farmName).trim() : undefined,
       farmLocation: normalizedRole === "seller" ? String(farmLocation).trim() : undefined,
       idType: uploadedIdDocuments ? String(idType).trim() : undefined,
@@ -336,6 +411,7 @@ router.post("/register", identityRateLimit, parseIdUpload, async (req, res) => {
       }
     }
     return res.status(201).json({
+      token: createJwtToken(user._id.toString()),
       user: sanitizeUser(user),
       message: `Account created. ${identityMessage}`,
     });
@@ -345,6 +421,7 @@ router.post("/register", identityRateLimit, parseIdUpload, async (req, res) => {
         const persistedUser = await UserModel.findById(createdUserId);
         if (persistedUser) {
           return res.status(201).json({
+            token: createJwtToken(persistedUser._id.toString()),
             user: sanitizeUser(persistedUser),
             message: "Account created. Identity review is pending and can be retried.",
           });

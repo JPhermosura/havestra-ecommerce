@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import {
   Lock,
   User,
@@ -15,6 +15,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { getRegistrationDestination } from "@/contexts/authSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
@@ -87,6 +88,11 @@ function RegistrationStepper({ stepIndex }: { stepIndex: number }) {
 export default function Register() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [registrationProof, setRegistrationProof] = useState("");
+  const [otpRequested, setOtpRequested] = useState(false);
+  const [isRequestingOtp, setIsRequestingOtp] = useState(false);
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [role, setRole] = useState<"buyer" | "seller">("buyer");
@@ -110,15 +116,14 @@ export default function Register() {
   const submitRequestedRef = useRef(false);
   const advanceScannerRef = useRef(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [registrationComplete, setRegistrationComplete] = useState(false);
-  const [identitySubmitted, setIdentitySubmitted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const galleryInputRefs = useRef<
     Record<"front" | "back", HTMLInputElement | null>
   >({ front: null, back: null });
-  const { register } = useAuth();
+  const { register, requestRegistrationOtp, verifyRegistrationOtp } = useAuth();
+  const [, navigate] = useLocation();
 
   useEffect(() => {
     if (!frontPreviewUrl) return;
@@ -207,6 +212,9 @@ export default function Register() {
     } else if (password !== confirmPassword) {
       newErrors.confirmPassword = "Passwords do not match";
     }
+    if (!registrationProof) {
+      newErrors.phoneVerification = "Verify your phone number to continue";
+    }
 
     if (requiresIdSubmission) {
       if (!idType.trim()) {
@@ -260,8 +268,66 @@ export default function Register() {
     } else if (password !== confirmPassword) {
       newErrors.confirmPassword = "Passwords do not match";
     }
+    if (!registrationProof) {
+      newErrors.phoneVerification = "Verify your phone number before registering";
+    }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
+  };
+
+  const handleRequestOtp = async () => {
+    if (!/^09\d{9}$/.test(phone.trim())) {
+      setErrors(current => ({
+        ...current,
+        phone: "Phone number must start with 09 and contain 11 digits",
+      }));
+      return;
+    }
+
+    setIsRequestingOtp(true);
+    try {
+      await requestRegistrationOtp(phone.trim());
+      setOtpRequested(true);
+      setOtpCode("");
+      setRegistrationProof("");
+      setErrors(current => ({ ...current, phoneVerification: "" }));
+      toast.success(
+        "If this number can be registered, a verification code will be sent."
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not request a verification code."
+      );
+    } finally {
+      setIsRequestingOtp(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      setErrors(current => ({
+        ...current,
+        phoneVerification: "Enter the 6-digit verification code",
+      }));
+      return;
+    }
+
+    setIsVerifyingOtp(true);
+    try {
+      const proof = await verifyRegistrationOtp(phone.trim(), otpCode.trim());
+      setRegistrationProof(proof);
+      setErrors(current => ({ ...current, phoneVerification: "" }));
+      toast.success("Phone number verified.");
+    } catch (error) {
+      setRegistrationProof("");
+      toast.error(
+        error instanceof Error ? error.message : "Could not verify the code."
+      );
+    } finally {
+      setIsVerifyingOtp(false);
+    }
   };
 
   const validateIdentityStep = () => {
@@ -321,8 +387,12 @@ export default function Register() {
 
     setIsLoading(true);
     try {
-      await register(
+      if (!registrationProof) {
+        throw new Error("Verify your phone number before registering.");
+      }
+      const registeredUser = await register(
         phone,
+        registrationProof,
         password,
         name,
         role,
@@ -335,8 +405,10 @@ export default function Register() {
         idConsentAccepted,
         setUploadProgress
       );
-      setIdentitySubmitted(requiresIdSubmission);
-      setRegistrationComplete(true);
+      toast.success("Your account is ready.");
+      navigate(getRegistrationDestination(registeredUser.role), {
+        replace: true,
+      });
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Registration failed"
@@ -388,42 +460,6 @@ export default function Register() {
           <p className="mt-2 text-xs font-medium text-slate-500">
             {progress}% complete
           </p>
-        </section>
-      </main>
-    );
-  }
-
-  if (registrationComplete) {
-    return (
-      <main className="verification-theme relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-8">
-        <BrandMark className="pointer-events-none absolute -left-7 top-8 h-40 w-40 rotate-[-28deg] text-[#4d8b55]/15 sm:h-56 sm:w-56" />
-        <BrandMark className="pointer-events-none absolute -bottom-5 -right-4 h-40 w-40 rotate-[22deg] text-[#4d8b55]/15 sm:h-56 sm:w-56" />
-        <section className="relative w-full max-w-md rounded-[22px] border border-[#e1e4d8] bg-[#fffefa] px-6 py-9 text-center shadow-[0_12px_36px_rgba(34,65,41,0.12)] sm:px-10 sm:py-11">
-          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-[#21814a] to-[#48a160] text-white shadow-[0_8px_24px_rgba(33,129,74,0.24)]">
-            <CheckCircle className="h-11 w-11" strokeWidth={2.5} />
-          </div>
-          <h1 className="mt-5 text-2xl font-bold tracking-tight text-[#17231b] sm:text-[28px]">
-            {identitySubmitted
-              ? "ID Verification Complete"
-              : "Registration Complete"}
-          </h1>
-          <p className="mx-auto mt-2 max-w-xs text-sm leading-6 text-slate-700">
-            {identitySubmitted
-              ? "Your ID has been successfully submitted and is under review."
-              : "Your account is ready. ID verification is optional for buyer accounts."}
-          </p>
-          {identitySubmitted && (
-            <div className="mt-5 flex items-center gap-3 rounded-xl bg-[#e5f2df] px-4 py-3 text-left text-xs leading-5 text-[#234b2d]">
-              <ShieldCheck className="h-5 w-5 shrink-0 text-[#2b7841]" />
-              <span>You&apos;ll be notified once the review is complete.</span>
-            </div>
-          )}
-          <Button
-            asChild
-            className="mt-6 min-h-12 w-full rounded-xl bg-[#205b35] text-base text-white hover:bg-[#17472a]"
-          >
-            <Link href="/login">Continue to sign in</Link>
-          </Button>
         </section>
       </main>
     );
@@ -510,7 +546,14 @@ export default function Register() {
                   value={phone}
                   onChange={e => {
                     setPhone(e.target.value);
-                    if (errors.phone) setErrors({ ...errors, phone: "" });
+                    setOtpCode("");
+                    setRegistrationProof("");
+                    setOtpRequested(false);
+                    setErrors(current => ({
+                      ...current,
+                      phone: "",
+                      phoneVerification: "",
+                    }));
                   }}
                   placeholder="09171234567"
                   className="min-h-11 w-full border-gray-200 pl-10 focus:border-[#245c3a] focus:ring-[#245c3a]"
@@ -518,6 +561,57 @@ export default function Register() {
               </div>
               {errors.phone && (
                 <p className="text-red-500 text-xs mt-1">{errors.phone}</p>
+              )}
+              <div className="mt-2 flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isRequestingOtp || isVerifyingOtp}
+                  onClick={() => void handleRequestOtp()}
+                  className="min-h-10 shrink-0 border-[#c9cec2] text-xs text-[#263329]"
+                >
+                  {isRequestingOtp
+                    ? "Sending..."
+                    : otpRequested
+                      ? "Resend code"
+                      : "Send code"}
+                </Button>
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={event => {
+                    setOtpCode(event.target.value.replace(/\D/g, ""));
+                    setRegistrationProof("");
+                    setErrors(current => ({
+                      ...current,
+                      phoneVerification: "",
+                    }));
+                  }}
+                  placeholder="6-digit code"
+                  aria-label="Phone verification code"
+                  className="min-h-10 border-gray-200"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!otpRequested || isRequestingOtp || isVerifyingOtp}
+                  onClick={() => void handleVerifyOtp()}
+                  className="min-h-10 shrink-0 border-[#c9cec2] text-xs text-[#263329]"
+                >
+                  {isVerifyingOtp
+                    ? "Checking..."
+                    : registrationProof
+                      ? "Verified"
+                      : "Verify"}
+                </Button>
+              </div>
+              {errors.phoneVerification && (
+                <p className="mt-1 text-xs text-red-600">
+                  {errors.phoneVerification}
+                </p>
               )}
             </div>
 

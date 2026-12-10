@@ -2,7 +2,24 @@ import express from "express";
 import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UserModel } from "../models/User.js";
+import jwt from "jsonwebtoken";
+import { getJwtSecret } from "../utils/jwtSecret.js";
+
+vi.mock("../services/registrationOtp.js", () => ({
+  consumeRegistrationProof: vi.fn(),
+  RegistrationOtpError: class RegistrationOtpError extends Error {
+    statusCode: number;
+    constructor(message: string, statusCode: number) {
+      super(message);
+      this.statusCode = statusCode;
+    }
+  },
+  requestRegistrationOtp: vi.fn(),
+  verifyRegistrationOtp: vi.fn(),
+}));
+
 import authRouter from "../routes/auth.js";
+import { consumeRegistrationProof } from "../services/registrationOtp.js";
 
 function createApp() {
   const app = express();
@@ -44,20 +61,30 @@ describe("registration API validation", () => {
   it("allows a buyer to register without submitting ID documents", async () => {
     vi.spyOn(UserModel, "findOne").mockResolvedValue(null as never);
     vi.spyOn(UserModel.prototype, "save").mockResolvedValue(undefined as never);
+    vi.mocked(consumeRegistrationProof).mockResolvedValue(true);
 
     const response = await request(createApp())
       .post("/api/auth/register")
       .field("phone", "09123456780")
       .field("password", "password1")
       .field("name", "Test Buyer")
-      .field("role", "buyer");
+      .field("role", "buyer")
+      .field("registrationProof", "single-use-test-proof");
 
     expect(response.status).toBe(201);
+    expect(typeof response.body.token).toBe("string");
     expect(response.body.user).toMatchObject({
       role: "buyer",
       idVerificationStatus: "not_submitted",
       isIdVerified: false,
     });
+    expect(jwt.verify(response.body.token, getJwtSecret())).toMatchObject({
+      userId: String(response.body.user.id),
+    });
+    expect(consumeRegistrationProof).toHaveBeenCalledWith(
+      "09123456780",
+      "single-use-test-proof"
+    );
   });
 
   it("requires sellers to submit both ID images", async () => {
