@@ -25,6 +25,10 @@ import {
   assertPrivateStoragePath,
   purgeExpiredIdDocuments,
 } from "./services/idDocuments.js";
+import {
+  isDtiAdminProvisioningRequested,
+  runDtiAdminProvisioning,
+} from "./scripts/provision-dti-admin.js";
 import apiErrorHandler from "./middleware/apiErrorHandler.js";
 import { createCorsOptions, resolveServerHost } from "./utils/networkConfig.js";
 import { resolveMongoUri } from "./utils/databaseConfig.js";
@@ -71,9 +75,13 @@ app.get("/*", (_req, res) => {
 
 app.use(apiErrorHandler);
 
-mongoose
-  .connect(mongoUri)
-  .then(() => {
+async function startServer() {
+  try {
+    if (isDtiAdminProvisioningRequested()) {
+      await runDtiAdminProvisioning();
+    }
+
+    await mongoose.connect(mongoUri);
     console.log("✅ MongoDB Connected Successfully");
     console.log("Database: havestra");
     const runIdDocumentCleanup = () => {
@@ -89,12 +97,14 @@ mongoose
     app.listen(port, host, () => {
       console.log(`Server listening on http://${host}:${port}`);
     });
-  })
-  .catch(error => {
-    console.error("[Startup] MongoDB connection failed", {
+  } catch (error) {
+    console.error("[Startup] Initialization failed", {
       errorName: error instanceof Error ? error.name : "Error",
     });
     process.exit(1);
-  });
+  }
+}
+
+void startServer();
 
 export default app;
