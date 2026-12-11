@@ -206,7 +206,7 @@ export default function Login() {
                   type="button"
                   onClick={() => setShowPassword(s => !s)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-3 top-2/4 -translate-y-2/4 text-gray-500 hover:text-gray-700"
+                  className="absolute right-0 top-2/4 flex h-11 w-11 -translate-y-2/4 items-center justify-center text-gray-500 hover:text-gray-700"
                 >
                   <Eye size={18} />
                 </button>
@@ -231,7 +231,7 @@ export default function Login() {
             <Button
               type="submit"
               disabled={isSubmitting || isLoading}
-              className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-medium py-2 rounded-lg transition-all duration-200 flex items-center justify-center gap-2"
+              className="min-h-11 w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-medium py-2 rounded-lg transition-all duration-200 flex items-center justify-center gap-2"
             >
               {isSubmitting || isLoading ? (
                 <>

@@ -26,6 +26,7 @@ const ProductSchema = new Schema(
     rating: { type: Number, default: 0 },
     reviews: { type: Number, default: 0 },
     stock: { type: Number, default: 0 },
+    reservedQuantity: { type: Number, default: 0, min: 0 },
     stockReservations: {
       type: [
         {

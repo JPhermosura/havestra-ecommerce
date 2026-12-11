@@ -308,11 +308,9 @@ router.post(
       (typeof paymentMethod !== "string" ||
         paymentMethod.trim().toLowerCase() !== "cod")
     ) {
-      return res
-        .status(400)
-        .json({
-          error: "Cash on Delivery is the only supported payment method",
-        });
+      return res.status(400).json({
+        error: "Cash on Delivery is the only supported payment method",
+      });
     }
 
     const buyer = await UserModel.findById(req.user._id);
@@ -356,6 +354,11 @@ router.post(
       ) {
         return res.status(409).json({
           error: `${product.name} is no longer available for purchase`,
+        });
+      }
+      if (product.availability === "pre-order") {
+        return res.status(409).json({
+          error: `${product.name} is available for reservation only; it cannot be purchased through checkout.`,
         });
       }
       const requestedQuantity =
@@ -470,11 +473,9 @@ router.post(
       console.error("[Orders] Order save failed after inventory reservation", {
         errorName: error instanceof Error ? error.name : "Error",
       });
-      return res
-        .status(500)
-        .json({
-          error: "Unable to create the order; reserved stock was restored",
-        });
+      return res.status(500).json({
+        error: "Unable to create the order; reserved stock was restored",
+      });
     }
     const sellerIds = new Map<string, mongoose.Types.ObjectId>();
     for (const item of orderItems) {
@@ -683,11 +684,9 @@ router.put("/:id/cancel", requireAuth, async (req: AuthRequest, res) => {
       orderId: String(order._id),
       errorName: error instanceof Error ? error.name : "Error",
     });
-    return res
-      .status(500)
-      .json({
-        error: "Order cancelled, but stock restoration needs assistance",
-      });
+    return res.status(500).json({
+      error: "Order cancelled, but stock restoration needs assistance",
+    });
   }
   return res.json(order);
 });

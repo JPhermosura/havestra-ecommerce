@@ -12,6 +12,7 @@ export interface Product {
   reviews: number;
   description: string;
   stock: number;
+  reservedQuantity?: number;
   images?: string[];
   specifications?: Record<string, string>;
   season?: string;
@@ -79,6 +80,7 @@ type ApiProduct = {
   reviews?: number;
   description: string;
   stock: number;
+  reservedQuantity?: number;
   season?: string;
   weightBased?: boolean;
   weightOptions?: { weight: number; price: number }[];
@@ -108,6 +110,7 @@ function normalizeProduct(p: ApiProduct): Product {
     reviews: p.reviews ?? 0,
     description: p.description,
     stock: p.stock,
+    reservedQuantity: p.reservedQuantity ?? 0,
     season: p.season,
     weightBased: p.weightBased,
     weightOptions: p.weightOptions,

@@ -153,12 +153,20 @@ export default function Navbar() {
               {isAuthenticated ? (
                 <>
                   {user?.role === "buyer" && (
-                    <Link
-                      href="/products"
-                      className="rounded-full px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800"
-                    >
-                      Shop
-                    </Link>
+                    <>
+                      <Link
+                        href="/products"
+                        className="min-h-11 rounded-full px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800"
+                      >
+                        Shop
+                      </Link>
+                      <Link
+                        href="/reservations"
+                        className="min-h-11 rounded-full px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800"
+                      >
+                        Reservations
+                      </Link>
+                    </>
                   )}
                   <Link
                     href={logoHref}
@@ -189,7 +197,7 @@ export default function Navbar() {
             <button
               type="button"
               onClick={() => setIsMenuOpen(!isMenuOpen)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-emerald-900 transition-colors hover:bg-emerald-50 focus-visible:outline-emerald-600 md:hidden"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-emerald-900 transition-colors hover:bg-emerald-50 focus-visible:outline-emerald-600 md:hidden"
               aria-label={isMenuOpen ? "Close menu" : "Open menu"}
               aria-expanded={isMenuOpen}
               aria-controls="mobile-primary-navigation"
@@ -243,6 +251,15 @@ export default function Navbar() {
                 >
                   Profile
                 </button>
+                {user?.role === "buyer" && (
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate("/reservations")}
+                    className="min-h-11 w-full rounded-lg px-4 py-3 text-left text-emerald-900 transition-colors hover:bg-emerald-50"
+                  >
+                    Reservations
+                  </button>
+                )}
                 {user?.role === "seller" && (
                   <button
                     type="button"

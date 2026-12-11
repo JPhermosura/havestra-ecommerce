@@ -36,6 +36,7 @@ const DeliveryTracking = lazy(() => import("@/pages/buyer/DeliveryTracking"));
 const NotificationsPage = lazy(() => import("@/pages/buyer/NotificationsPage"));
 const AdminDashboard = lazy(() => import("@/pages/admin/AdminDashboard"));
 const AdminSection = lazy(() => import("@/pages/admin/AdminSection"));
+const ReservationHistory = lazy(() => import("@/pages/ReservationHistory"));
 
 function LayoutWrapper({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -211,6 +212,14 @@ function Router() {
                 </ProtectedRoute>
               )}
             />
+            <Route
+              path={"/reservations"}
+              component={() => (
+                <ProtectedRoute requiredRole="buyer">
+                  <ReservationHistory />
+                </ProtectedRoute>
+              )}
+            />
 
             {/* Seller Routes */}
             <Route
@@ -263,6 +272,14 @@ function Router() {
             />
             <Route
               path={"/seller/orders"}
+              component={() => (
+                <ProtectedRoute requiredRole="seller">
+                  <ModernSellerDashboard />
+                </ProtectedRoute>
+              )}
+            />
+            <Route
+              path={"/seller/reservations"}
               component={() => (
                 <ProtectedRoute requiredRole="seller">
                   <ModernSellerDashboard />

@@ -103,6 +103,58 @@ function getFiniteNumber(value: unknown): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+export function isValidHarvestDate(value: unknown) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const parsed = new Date(`${value}T00:00:00Z`);
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.toISOString().slice(0, 10) !== value
+  ) {
+    return false;
+  }
+  const today = new Date();
+  const todayIso = new Date(
+    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())
+  )
+    .toISOString()
+    .slice(0, 10);
+  return value >= todayIso;
+}
+
+function validateHarvestFields(availability: unknown, harvestDate: unknown) {
+  const normalizedAvailability =
+    availability === undefined ? "available" : availability;
+  if (
+    typeof normalizedAvailability !== "string" ||
+    !["available", "pre-order", "out-of-season"].includes(
+      normalizedAvailability
+    )
+  ) {
+    throw new ProductInputError(
+      "Availability must be available, pre-order, or out-of-season."
+    );
+  }
+  if (normalizedAvailability === "pre-order") {
+    if (!isValidHarvestDate(harvestDate)) {
+      throw new ProductInputError(
+        "Pre-order products require a valid future or today's harvest date."
+      );
+    }
+  } else if (harvestDate !== undefined && harvestDate !== "") {
+    if (!isValidHarvestDate(harvestDate)) {
+      throw new ProductInputError(
+        "Harvest date must be a valid future or today's date."
+      );
+    }
+  }
+  return {
+    availability: normalizedAvailability,
+    harvestDate: typeof harvestDate === "string" ? harvestDate.trim() : "",
+  };
+}
+
 function asyncProductHandler(handler: RequestHandler): RequestHandler {
   return (req, res, next) => {
     void Promise.resolve()
@@ -391,6 +443,7 @@ router.post(
     ) {
       throw new ProductInputError("Stock must be a non-negative whole number.");
     }
+    const harvestFields = validateHarvestFields(availability, harvestDate);
 
     const product = new ProductModel({
       name: name.trim(),
@@ -405,12 +458,12 @@ router.post(
       season: season || "",
       weightBased: Boolean(weightBased),
       weightOptions: Array.isArray(weightOptions) ? weightOptions : [],
-      availability: availability || "available",
+      availability: harvestFields.availability,
       bulkPricing: Array.isArray(bulkPricing) ? bulkPricing : [],
       isOrganic: Boolean(isOrganic),
       certifications: Array.isArray(certifications) ? certifications : [],
       farmingMethod: farmingMethod || "",
-      harvestDate: harvestDate || "",
+      harvestDate: harvestFields.harvestDate,
       sellerId: user._id,
       sellerName: user.name,
       farmerId: user._id,
@@ -490,6 +543,17 @@ router.put(
         !allowedProductCategories.has(bodyData.category))
     ) {
       throw new ProductInputError("Category must be Fruits or Vegetables.");
+    }
+    if (
+      bodyData.availability !== undefined ||
+      bodyData.harvestDate !== undefined
+    ) {
+      const harvestFields = validateHarvestFields(
+        bodyData.availability ?? product.availability,
+        bodyData.harvestDate ?? product.harvestDate
+      );
+      bodyData.availability = harvestFields.availability;
+      bodyData.harvestDate = harvestFields.harvestDate;
     }
     if (bodyData.images !== undefined && !Array.isArray(bodyData.images)) {
       throw new ProductInputError("Product images must be an array.");

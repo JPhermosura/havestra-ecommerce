@@ -21,6 +21,7 @@ import adminDeliveriesRoutes from "./routes/admin-deliveries.js";
 import adminReportsRoutes from "./routes/admin-reports.js";
 import adminComplaintsRoutes from "./routes/admin-complaints.js";
 import idVerificationRoutes from "./routes/id-verification.js";
+import reservationRoutes from "./routes/reservations.js";
 import {
   assertPrivateStoragePath,
   purgeExpiredIdDocuments,
@@ -30,6 +31,7 @@ import {
   runDtiAdminProvisioning,
 } from "./scripts/provision-dti-admin.js";
 import apiErrorHandler from "./middleware/apiErrorHandler.js";
+import { apiFallback } from "./middleware/apiFallback.js";
 import { createCorsOptions, resolveServerHost } from "./utils/networkConfig.js";
 import { resolveMongoUri } from "./utils/databaseConfig.js";
 
@@ -56,6 +58,7 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api", dashboardRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/reservations", reservationRoutes);
 app.use("/api/admin/users", adminUsersRoutes);
 app.use("/api/admin/approvals", adminApprovalsRoutes);
 app.use("/api/admin/verifications", adminVerificationsRoutes);
@@ -64,6 +67,8 @@ app.use("/api/admin/orders", adminOrdersRoutes);
 app.use("/api/admin/deliveries", adminDeliveriesRoutes);
 app.use("/api/admin/reports", adminReportsRoutes);
 app.use("/api/admin/complaints", adminComplaintsRoutes);
+
+app.use("/api", apiFallback);
 
 app.use(express.static(path.join(process.cwd(), "dist", "public")));
 

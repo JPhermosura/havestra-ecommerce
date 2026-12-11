@@ -25,6 +25,7 @@ import {
   Search,
   Filter,
   ChevronRight,
+  Calendar,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -67,6 +68,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import Profile from "@/pages/Profile";
 import BrandWatermark from "@/components/BrandWatermark";
 import BrandMark from "@/components/BrandMark";
+import { isValidFutureHarvestDate } from "@/lib/reservationValidation";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -122,9 +124,20 @@ type SellerDashboardData = {
 };
 
 type SellerVerificationStatus = {
-  status: "not_submitted" | "pending" | "pending_review" | "verified" | "rejected";
+  status:
+    | "not_submitted"
+    | "pending"
+    | "pending_review"
+    | "verified"
+    | "rejected";
   submittedAt?: string | null;
-  latestReasonCode?: "blurry_image" | "name_mismatch" | "expired_document" | "unsupported_document" | "other" | null;
+  latestReasonCode?:
+    | "blurry_image"
+    | "name_mismatch"
+    | "expired_document"
+    | "unsupported_document"
+    | "other"
+    | null;
   latestReasonNote?: string | null;
   retryAllowed: boolean;
 };
@@ -137,6 +150,8 @@ type ProductForm = {
   stock: string;
   unit: string;
   image: string;
+  availability: "available" | "pre-order" | "out-of-season";
+  harvestDate: string;
 };
 
 const pesoFormatter = new Intl.NumberFormat("en-PH", {
@@ -160,6 +175,11 @@ export default function SellerDashboard() {
   const [deliveries, setDeliveries] = useState<any[]>([]);
   const [isReviewsLoading, setIsReviewsLoading] = useState(false);
   const [isDeliveriesLoading, setIsDeliveriesLoading] = useState(false);
+  const [reservations, setReservations] = useState<any[]>([]);
+  const [isReservationsLoading, setIsReservationsLoading] = useState(false);
+  const [reservationsError, setReservationsError] = useState<string | null>(
+    null
+  );
   const [productSearchTerm, setProductSearchTerm] = useState("");
   const [productStatusFilter, setProductStatusFilter] = useState("all");
   const [orderSearchTerm, setOrderSearchTerm] = useState("");
@@ -169,7 +189,7 @@ export default function SellerDashboard() {
   const [isOrdersLoading, setIsOrdersLoading] = useState(true);
   const [ordersError, setOrdersError] = useState<string | null>(null);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
-  const [productForm, setProductForm] = useState({
+  const [productForm, setProductForm] = useState<ProductForm>({
     name: "",
     category: "",
     description: "",
@@ -177,6 +197,8 @@ export default function SellerDashboard() {
     stock: "",
     unit: "Piece",
     image: "",
+    availability: "available" as const,
+    harvestDate: "",
   });
   const [isSavingProduct, setIsSavingProduct] = useState(false);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
@@ -260,6 +282,20 @@ export default function SellerDashboard() {
       toast.error("Stock must be a non-negative whole number.");
       return;
     }
+    if (
+      productForm.availability === "pre-order" &&
+      !isValidFutureHarvestDate(productForm.harvestDate)
+    ) {
+      toast.error("Choose a valid harvest date for this pre-order.");
+      return;
+    }
+    if (
+      productForm.harvestDate &&
+      !isValidFutureHarvestDate(productForm.harvestDate)
+    ) {
+      toast.error("Harvest date cannot be in the past.");
+      return;
+    }
     try {
       await axios.patch(
         `/api/products/${productId}/inventory`,
@@ -335,6 +371,46 @@ export default function SellerDashboard() {
       console.error("Error fetching deliveries:", error);
     } finally {
       setIsDeliveriesLoading(false);
+    }
+  };
+
+  const fetchReservations = async () => {
+    if (!user?.id) return;
+    setIsReservationsLoading(true);
+    setReservationsError(null);
+    try {
+      const response = await axios.get(`/api/reservations/seller/${user.id}`, {
+        headers: getAuthHeader(),
+      });
+      setReservations(
+        Array.isArray(response.data?.reservations)
+          ? response.data.reservations
+          : []
+      );
+    } catch (error) {
+      console.error("Error fetching reservations:", error);
+      setReservationsError("Reservations could not be loaded.");
+    } finally {
+      setIsReservationsLoading(false);
+    }
+  };
+
+  const updateReservationStatus = async (
+    reservationId: string,
+    status: "accepted" | "rejected"
+  ) => {
+    try {
+      await axios.patch(
+        `/api/reservations/${reservationId}/status`,
+        { status },
+        { headers: getAuthHeader() }
+      );
+      toast.success(`Reservation ${status}.`);
+      await fetchReservations();
+    } catch (error: any) {
+      toast.error(
+        error?.response?.data?.error || "Unable to update the reservation."
+      );
     }
   };
 
@@ -429,6 +505,9 @@ export default function SellerDashboard() {
     if (activeTab === "deliveries") {
       fetchDeliveries();
     }
+    if (activeTab === "reservations") {
+      fetchReservations();
+    }
   }, [activeTab, user?.id]);
 
   // Reset form when navigating to add-product, or restore editing data if available
@@ -447,6 +526,8 @@ export default function SellerDashboard() {
             stock: product.stock,
             unit: product.unit || "Piece",
             image: product.image,
+            availability: product.availability || "available",
+            harvestDate: product.harvestDate || "",
           });
           setEditingProductId(product._id);
           // Don't clear localStorage here, clear it only after successful save
@@ -470,6 +551,8 @@ export default function SellerDashboard() {
       stock: "",
       unit: "Piece",
       image: "",
+      availability: "available",
+      harvestDate: "",
     });
     setProductImageFile(null);
     if (productImageInputRef.current) {
@@ -645,6 +728,8 @@ export default function SellerDashboard() {
           image: productImageFile ? undefined : productForm.image.trim(),
           images: productImageFile || productForm.image.trim() ? undefined : [],
           status,
+          availability: productForm.availability,
+          harvestDate: productForm.harvestDate || "",
         })
       );
       if (productImageFile) {
@@ -704,6 +789,8 @@ export default function SellerDashboard() {
         stock: product.stock.toString(),
         unit: product.unit || "Piece",
         image: product.image,
+        availability: product.availability || "available",
+        harvestDate: product.harvestDate || "",
       })
     );
 
@@ -715,6 +802,8 @@ export default function SellerDashboard() {
       stock: product.stock.toString(),
       unit: product.unit || "Piece",
       image: product.image,
+      availability: product.availability || "available",
+      harvestDate: product.harvestDate || "",
     });
     setEditingProductId(product._id);
     navigate("/seller/add-product");
@@ -928,6 +1017,11 @@ export default function SellerDashboard() {
                 label: "Manage Orders",
                 icon: ShoppingCart,
                 route: "/seller/orders",
+              },
+              {
+                label: "Manage Reservations",
+                icon: Calendar,
+                route: "/seller/reservations",
               },
             ].map(action => (
               <button
@@ -1373,6 +1467,65 @@ export default function SellerDashboard() {
                 className="h-12 border-slate-300 bg-white text-base text-slate-900 placeholder:text-slate-400"
               />
             </div>
+
+            <div className="space-y-2">
+              <Label
+                htmlFor="product-availability"
+                className="text-base font-semibold text-slate-800"
+              >
+                Availability *
+              </Label>
+              <Select
+                value={productForm.availability}
+                onValueChange={value =>
+                  setProductForm({
+                    ...productForm,
+                    availability: value as
+                      | "available"
+                      | "pre-order"
+                      | "out-of-season",
+                  })
+                }
+              >
+                <SelectTrigger
+                  id="product-availability"
+                  className="h-12 border-slate-300 bg-white text-base text-slate-900"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="border-slate-200 bg-white text-slate-900">
+                  <SelectItem value="available">Available now</SelectItem>
+                  <SelectItem value="pre-order">
+                    Available for pre-order
+                  </SelectItem>
+                  <SelectItem value="out-of-season">Out of season</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {productForm.availability !== "available" && (
+              <div className="space-y-2">
+                <Label
+                  htmlFor="harvest-date"
+                  className="text-base font-semibold text-slate-800"
+                >
+                  Expected harvest date *
+                </Label>
+                <Input
+                  id="harvest-date"
+                  type="date"
+                  min={new Date().toISOString().slice(0, 10)}
+                  value={productForm.harvestDate}
+                  onChange={e =>
+                    setProductForm({
+                      ...productForm,
+                      harvestDate: e.target.value,
+                    })
+                  }
+                  className="h-12 border-slate-300 bg-white text-base text-slate-900"
+                />
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label
@@ -2430,6 +2583,142 @@ export default function SellerDashboard() {
     );
   };
 
+  const renderReservations = () => (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-3xl font-bold text-slate-900">
+          Manage Reservations
+        </h2>
+        <p className="mt-1 text-slate-500">
+          Review buyer quantities for pre-harvest products.
+        </p>
+      </div>
+
+      {isReservationsLoading ? (
+        <div role="status" className="rounded-xl bg-white p-8 text-slate-500">
+          Loading reservations...
+        </div>
+      ) : reservationsError ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-white p-6"
+        >
+          <p className="text-red-700">{reservationsError}</p>
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-4"
+            onClick={() => void fetchReservations()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : reservations.length === 0 ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-slate-500">
+          No product reservations yet.
+        </div>
+      ) : (
+        <Card className="overflow-hidden border-0 shadow-lg">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader className="bg-slate-50">
+                <TableRow>
+                  <TableHead>Product</TableHead>
+                  <TableHead>Buyer</TableHead>
+                  <TableHead>Quantity</TableHead>
+                  <TableHead>Expected harvest</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {reservations.map((reservation: any) => {
+                  const product = reservation.productId;
+                  const buyer = reservation.buyerId;
+                  const status = String(reservation.status);
+                  return (
+                    <TableRow key={reservation._id}>
+                      <TableCell className="font-medium">
+                        {product?.title || product?.name || "Unknown product"}
+                      </TableCell>
+                      <TableCell>
+                        <div>
+                          <p>{buyer?.name || "Buyer"}</p>
+                          {buyer?.phone && (
+                            <p className="text-xs text-slate-500">
+                              {buyer.phone}
+                            </p>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell>{reservation.quantity}</TableCell>
+                      <TableCell>
+                        {new Date(
+                          `${reservation.expectedHarvestDate}T00:00:00`
+                        ).toLocaleDateString()}
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant="outline"
+                          className={
+                            status === "accepted"
+                              ? "border-emerald-300 text-emerald-700"
+                              : status === "rejected"
+                                ? "border-red-300 text-red-700"
+                                : "border-amber-300 text-amber-700"
+                          }
+                        >
+                          {status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        {status === "pending" ? (
+                          <div className="flex gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="bg-emerald-700 text-white"
+                              onClick={() =>
+                                void updateReservationStatus(
+                                  reservation._id,
+                                  "accepted"
+                                )
+                              }
+                            >
+                              Accept
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="border-red-300 text-red-700"
+                              onClick={() =>
+                                void updateReservationStatus(
+                                  reservation._id,
+                                  "rejected"
+                                )
+                              }
+                            >
+                              Reject
+                            </Button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-500">
+                            No actions
+                          </span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+
   const renderViews: Record<string, () => React.ReactNode> = {
     dashboard: renderDashboard,
     products: renderProducts,
@@ -2441,6 +2730,7 @@ export default function SellerDashboard() {
     reviews: renderReviews,
     analytics: renderAnalytics,
     deliveries: renderDeliveries,
+    reservations: renderReservations,
     settings: () => <Profile />,
     wallet: renderWallet,
   };

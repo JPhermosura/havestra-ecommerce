@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import axios from "axios";
 import { useRoute, useLocation } from "wouter";
 import { Star, Heart, ShoppingCart, Loader2, Check } from "lucide-react";
 import {
@@ -15,6 +16,7 @@ import { useCart } from "@/contexts/CartContext";
 import { useWishlist } from "@/contexts/WishlistContext";
 import { Button } from "@/components/ui/button";
 import { resolveProductImageUrl, placeholderImage } from "@/lib/utils";
+import { getAvailableHarvestQuantity } from "@/lib/reservationValidation";
 import { toast } from "sonner";
 
 function isPublicReviewImage(source: string) {
@@ -49,6 +51,8 @@ export default function ProductDetail() {
   const [reviewImages, setReviewImages] = useState<File[]>([]);
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [isProcessingCart, setIsProcessingCart] = useState(false);
+  const [reservationQuantity, setReservationQuantity] = useState(1);
+  const [isReserving, setIsReserving] = useState(false);
   const { user } = useAuth();
   const { addToCart } = useCart();
   const { isInWishlist, addToWishlist, removeFromWishlist } = useWishlist();
@@ -244,6 +248,37 @@ export default function ProductDetail() {
       toast.error("Failed to process order.");
     } finally {
       setIsProcessingCart(false);
+    }
+  };
+
+  const handleReserve = async () => {
+    if (isReserving) return;
+    if (!user) {
+      toast.error("Please log in before reserving a product.");
+      return;
+    }
+    if (
+      !Number.isSafeInteger(reservationQuantity) ||
+      reservationQuantity <= 0
+    ) {
+      toast.error("Reservation quantity must be a positive whole number.");
+      return;
+    }
+    setIsReserving(true);
+    try {
+      await axios.post("/api/reservations", {
+        productId: product.id,
+        quantity: reservationQuantity,
+      });
+      toast.success("Pre-order reservation submitted for seller review.");
+      const updated = await getProductById(product.id);
+      if (updated) setProduct(updated);
+    } catch (error: any) {
+      toast.error(
+        error?.response?.data?.error || "Unable to submit the reservation."
+      );
+    } finally {
+      setIsReserving(false);
     }
   };
 
@@ -519,6 +554,18 @@ export default function ProductDetail() {
                     ? `Only ${product.stock} left in stock`
                     : "Out of Stock"}
               </p>
+              {product.availability === "pre-order" && product.harvestDate && (
+                <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                  <p className="text-sm font-semibold text-amber-900">
+                    Pre-order — expected harvest
+                  </p>
+                  <p className="text-sm text-amber-800">
+                    {new Date(
+                      `${product.harvestDate}T00:00:00`
+                    ).toLocaleDateString()}
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Description */}
@@ -576,21 +623,81 @@ export default function ProductDetail() {
               </div>
 
               <div className="flex gap-3">
-                <Button
-                  onClick={handleAddToCart}
-                  disabled={product.stock === 0 || isProcessingCart}
-                  className="flex-1 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-medium py-3 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 disabled:opacity-50"
-                >
-                  <ShoppingCart size={20} />
-                  Add to Cart
-                </Button>
-                <Button
-                  onClick={handleBuyNow}
-                  disabled={product.stock === 0 || isProcessingCart}
-                  className="flex-1 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-medium py-3 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 disabled:opacity-50"
-                >
-                  Buy Now
-                </Button>
+                {product.availability === "pre-order" ? (
+                  <div className="flex w-full flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4">
+                    <p className="text-sm font-medium text-amber-900">
+                      Reserve a quantity for the expected harvest. This is not
+                      an ordinary purchase.
+                    </p>
+                    <div className="flex items-center gap-3">
+                      <label
+                        htmlFor="reservation-quantity"
+                        className="text-sm font-medium text-gray-700"
+                      >
+                        Reservation quantity
+                      </label>
+                      <input
+                        id="reservation-quantity"
+                        type="number"
+                        min={1}
+                        max={Math.max(
+                          0,
+                          getAvailableHarvestQuantity(
+                            product.stock,
+                            product.reservedQuantity
+                          )
+                        )}
+                        value={reservationQuantity}
+                        onChange={e => {
+                          const remaining = getAvailableHarvestQuantity(
+                            product.stock,
+                            product.reservedQuantity
+                          );
+                          const parsed = Number.parseInt(e.target.value, 10);
+                          setReservationQuantity(
+                            Number.isSafeInteger(parsed)
+                              ? Math.min(Math.max(parsed, 1), remaining)
+                              : 1
+                          );
+                        }}
+                        className="h-10 w-20 rounded border border-gray-300 px-2 text-center"
+                      />
+                    </div>
+                    <Button
+                      onClick={handleReserve}
+                      disabled={
+                        isReserving ||
+                        getAvailableHarvestQuantity(
+                          product.stock,
+                          product.reservedQuantity
+                        ) <= 0
+                      }
+                      className="w-full bg-amber-600 text-white hover:bg-amber-700"
+                    >
+                      {isReserving
+                        ? "Submitting reservation..."
+                        : "Reserve Pre-order"}
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <Button
+                      onClick={handleAddToCart}
+                      disabled={product.stock === 0 || isProcessingCart}
+                      className="flex-1 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-medium py-3 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 disabled:opacity-50"
+                    >
+                      <ShoppingCart size={20} />
+                      Add to Cart
+                    </Button>
+                    <Button
+                      onClick={handleBuyNow}
+                      disabled={product.stock === 0 || isProcessingCart}
+                      className="flex-1 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-medium py-3 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 disabled:opacity-50"
+                    >
+                      Buy Now
+                    </Button>
+                  </>
+                )}
                 <Button
                   onClick={handleWishlistToggle}
                   className={`px-6 py-3 rounded-lg font-medium transition-all duration-200 flex items-center gap-2 ${
