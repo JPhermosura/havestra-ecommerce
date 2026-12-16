@@ -23,19 +23,55 @@ function sanitizeProviderDetail(
     .replaceAll(encodedCredentials, "[redacted]")
     .replaceAll(phone, "[redacted]")
     .replace(
-      /\b((?:proxy-)?authorization)\b\s*[:=][\s\S]*$/gi,
+      /\\b((?:proxy-)?authorization)\\b\\s*[:=][\\s\\S]*$/gi,
       "$1=[redacted]"
     )
-    .replace(/\bBasic\s+[A-Za-z0-9+/=_-]+/gi, "Basic [redacted]")
+    .replace(/\\bBasic\\s+[A-Za-z0-9+/=_-]+/gi, "Basic [redacted]")
     .replace(
-      /\b(api[_ -]?key|token|password)\b\s*[:=]\s*[^,\s;]+/gi,
+      /\\b(api[_ -]?key|token|password)\\b\\s*[:=]\\s*[^,\\s;]+/gi,
       "$1=[redacted]"
     )
-    .replace(/(?:\+|00)?\s*\(?\d(?:[\s().-]*\d){8,}\)?/g, "[redacted]")
-    .replace(/\d(?:[\s().-]*\d){5,}/g, "[redacted]")
-    .replace(/\s+/g, " ")
+    .replace(/(?:\\+|00)?\\s*\\(?\\d(?:[\\s().-]*\\d){8,}\\)?/g, "[redacted]")
+    .replace(/\\d(?:[\\s().-]*\\d){5,}/g, "[redacted]")
+    .replace(/\\s+/g, " ")
     .trim()
     .slice(0, 240);
+}
+
+function collectValidationErrors(
+  value: unknown,
+  config: UniSmsConfig,
+  phone: string,
+  field = "",
+  depth = 0
+): string[] {
+  if (depth > 3) return [];
+
+  if (typeof value === "string" || typeof value === "number") {
+    const detail = sanitizeProviderDetail(String(value), config, phone);
+    return detail ? [field ? `${field}: ${detail}` : detail] : [];
+  }
+
+  if (Array.isArray(value)) {
+    return value.flatMap(item =>
+      collectValidationErrors(item, config, phone, field, depth + 1)
+    );
+  }
+
+  if (typeof value === "object" && value !== null) {
+    return Object.entries(value as Record<string, unknown>).flatMap(
+      ([key, nested]) =>
+        collectValidationErrors(
+          nested,
+          config,
+          phone,
+          field ? `${field}.${key}` : key,
+          depth + 1
+        )
+    );
+  }
+
+  return [];
 }
 
 function getProviderErrorDetails(
@@ -66,7 +102,13 @@ function getProviderErrorDetails(
     .map(value => sanitizeProviderDetail(String(value), config, phone))
     .filter(Boolean);
 
-  return fields.length ? fields.join("; ") : "no provider error details";
+  // UniSMS returns HTTP 422 validation and account/credit failures in "errors".
+  // Extract only bounded, sanitized leaf messages; never log the raw response.
+  fields.push(
+    ...collectValidationErrors(body.errors, config, phone).slice(0, 6)
+  );
+
+  return fields.length ? fields.join("; ").slice(0, 240) : "no provider error details";
 }
 
 function logProviderFailure(
