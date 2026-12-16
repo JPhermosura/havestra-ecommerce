@@ -38,6 +38,42 @@ function sanitizeProviderDetail(
     .slice(0, 240);
 }
 
+function collectValidationErrors(
+  value: unknown,
+  config: UniSmsConfig,
+  phone: string,
+  field = "",
+  depth = 0
+): string[] {
+  if (depth > 3) return [];
+
+  if (typeof value === "string" || typeof value === "number") {
+    const detail = sanitizeProviderDetail(String(value), config, phone);
+    return detail ? [field ? `${field}: ${detail}` : detail] : [];
+  }
+
+  if (Array.isArray(value)) {
+    return value.flatMap(item =>
+      collectValidationErrors(item, config, phone, field, depth + 1)
+    );
+  }
+
+  if (typeof value === "object" && value !== null) {
+    return Object.entries(value as Record<string, unknown>).flatMap(
+      ([key, nested]) =>
+        collectValidationErrors(
+          nested,
+          config,
+          phone,
+          field ? `${field}.${key}` : key,
+          depth + 1
+        )
+    );
+  }
+
+  return [];
+}
+
 function getProviderErrorDetails(
   payload: unknown,
   config: UniSmsConfig,
@@ -66,7 +102,13 @@ function getProviderErrorDetails(
     .map(value => sanitizeProviderDetail(String(value), config, phone))
     .filter(Boolean);
 
-  return fields.length ? fields.join("; ") : "no provider error details";
+  // UniSMS returns HTTP 422 validation and account/credit failures in "errors".
+  // Extract only bounded, sanitized leaf messages; never log the raw response.
+  fields.push(
+    ...collectValidationErrors(body.errors, config, phone).slice(0, 6)
+  );
+
+  return fields.length ? fields.join("; ").slice(0, 240) : "no provider error details";
 }
 
 function logProviderFailure(
