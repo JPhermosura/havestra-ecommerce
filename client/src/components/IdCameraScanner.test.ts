@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  AUTO_CAPTURE_STABLE_MS,
+  STABLE_MOTION_THRESHOLD,
   canCaptureFrame,
   getDocumentCandidate,
   getAutoCaptureGuidance,
@@ -88,11 +90,19 @@ const passingQuality: ScanQuality = {
 };
 
 describe("ID scanner capture controls", () => {
+  it("uses a short but steady automatic-capture window", () => {
+    expect(AUTO_CAPTURE_STABLE_MS).toBe(700);
+    expect(STABLE_MOTION_THRESHOLD).toBe(10);
+  });
+
   it("captures only when all automatic quality and stability checks pass", () => {
     expect(canCaptureFrame(null, true, false)).toBe(false);
     expect(canCaptureFrame(failedQuality, true, false)).toBe(false);
     expect(canCaptureFrame(passingQuality, true, false)).toBe(true);
-    expect(canCaptureFrame({ ...passingQuality, motion: 8 }, true, false)).toBe(
+    expect(canCaptureFrame({ ...passingQuality, motion: 10 }, true, false)).toBe(
+      true
+    );
+    expect(canCaptureFrame({ ...passingQuality, motion: 11 }, true, false)).toBe(
       false
     );
     expect(
