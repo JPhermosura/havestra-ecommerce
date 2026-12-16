@@ -54,8 +54,8 @@ export type ScanQuality = {
 };
 
 const ANALYSIS_WIDTH = 320;
-const AUTO_CAPTURE_STABLE_MS = 1500;
-const STABLE_MOTION_THRESHOLD = 7;
+export const AUTO_CAPTURE_STABLE_MS = 700;
+export const STABLE_MOTION_THRESHOLD = 10;
 const SCAN_INTERVAL_MS = 200;
 const MIN_DETECTION_CONFIDENCE = 0.5;
 const MAX_PROCESSING_DIMENSION = 640;
@@ -97,13 +97,10 @@ export function getDocumentCandidate(
   result: ScannerResult,
   crop: { x: number; y: number; width: number; height: number }
 ): DocumentCandidate | null {
-  if (
-    !result.success ||
-    !result.corners ||
-    result.isValid !== true ||
-    typeof result.confidence !== "number" ||
-    result.confidence < MIN_DETECTION_CONFIDENCE
-  ) {
+  // Scanic's documented success + corners result is authoritative here.
+  // Requiring its internal isValid flag as well can discard usable detections;
+  // Havestra applies its own corner geometry, visibility, and image-quality checks.
+  if (!result.success || !result.corners) {
     return null;
   }
 
@@ -143,7 +140,7 @@ export function getDocumentCandidate(
     areaRatio: geometry.areaRatio,
     aspectRatio: geometry.aspectRatio,
     sufficientlyVisible: geometry.sufficientlyVisible,
-    confidence: result.confidence,
+    confidence: result.confidence ?? 1,
     analysis: null,
   };
 }
@@ -1237,7 +1234,7 @@ export default function IdCameraScanner({
                 </li>
               ))}
               <li>
-                Stable for 1.5 seconds:{" "}
+                Stable for 0.7 seconds:{" "}
                 {quality?.stableProgress === 1 ? "yes" : "no"}
               </li>
             </ul>

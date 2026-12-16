@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  AUTO_CAPTURE_STABLE_MS,
+  STABLE_MOTION_THRESHOLD,
   canCaptureFrame,
   getDocumentCandidate,
   getAutoCaptureGuidance,
@@ -88,11 +90,19 @@ const passingQuality: ScanQuality = {
 };
 
 describe("ID scanner capture controls", () => {
+  it("uses a short but steady automatic-capture window", () => {
+    expect(AUTO_CAPTURE_STABLE_MS).toBe(700);
+    expect(STABLE_MOTION_THRESHOLD).toBe(10);
+  });
+
   it("captures only when all automatic quality and stability checks pass", () => {
     expect(canCaptureFrame(null, true, false)).toBe(false);
     expect(canCaptureFrame(failedQuality, true, false)).toBe(false);
     expect(canCaptureFrame(passingQuality, true, false)).toBe(true);
-    expect(canCaptureFrame({ ...passingQuality, motion: 8 }, true, false)).toBe(
+    expect(canCaptureFrame({ ...passingQuality, motion: 10 }, true, false)).toBe(
+      true
+    );
+    expect(canCaptureFrame({ ...passingQuality, motion: 11 }, true, false)).toBe(
       false
     );
     expect(
@@ -216,14 +226,31 @@ describe("Scanic detection result gating", () => {
     ]);
   });
 
-  it("rejects uncertain or geometrically invalid detections", () => {
-    expect(getDocumentCandidate({ ...result, confidence: 0.49 }, crop)).toBe(
+  it("uses successful corners even when Scanic's optional validity flag is false", () => {
+    expect(getDocumentCandidate({ ...result, isValid: false }, crop)).not.toBe(
       null
     );
-    expect(getDocumentCandidate({ ...result, isValid: false }, crop)).toBe(
+  });
+
+  it("rejects missing detections and geometrically invalid corners", () => {
+    expect(getDocumentCandidate({ ...result, success: false }, crop)).toBe(
       null
     );
     expect(getDocumentCandidate({ ...result, corners: null }, crop)).toBe(null);
+    expect(
+      getDocumentCandidate(
+        {
+          ...result,
+          corners: {
+            topLeft: { x: 10, y: 10 },
+            topRight: { x: 20, y: 10 },
+            bottomRight: { x: 20, y: 20 },
+            bottomLeft: { x: 10, y: 20 },
+          },
+        },
+        crop
+      )
+    ).toBe(null);
   });
 
   it("keeps a document partly outside the visible camera crop from capture", () => {
