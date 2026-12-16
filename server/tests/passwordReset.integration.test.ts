@@ -55,7 +55,10 @@ const smsFetchMock = vi.fn(
       content: string;
     };
     const code = /\b(\d{6})\b/.exec(body.content)?.[1];
-    if (code) smsCodes.set(body.recipient, code);
+    const phone = body.recipient.startsWith("+63")
+      ? `0${body.recipient.slice(3)}`
+      : body.recipient;
+    if (code) smsCodes.set(phone, code);
 
     return new Response(
       JSON.stringify({

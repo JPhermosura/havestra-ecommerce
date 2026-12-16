@@ -128,11 +128,24 @@ export function getUniSmsConfig(): UniSmsConfig {
   return { apiKey, senderId };
 }
 
+function formatUniSmsRecipient(phone: string) {
+  const compactPhone = phone.trim().replace(/[\s().-]/g, "");
+  if (/^09\d{9}$/.test(compactPhone)) {
+    return `+63${compactPhone.slice(1)}`;
+  }
+  if (/^\+?639\d{9}$/.test(compactPhone)) {
+    return compactPhone.startsWith("+") ? compactPhone : `+${compactPhone}`;
+  }
+
+  throw new UniSmsError("Phone number must be a valid Philippine mobile number.");
+}
+
 export async function sendUniSms(
   config: UniSmsConfig,
   phone: string,
   content: string
 ) {
+  const recipient = formatUniSmsRecipient(phone);
   let response: Response;
   try {
     response = await fetch(UNISMS_SMS_URL, {
@@ -144,7 +157,7 @@ export async function sendUniSms(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        recipient: phone,
+        recipient,
         content,
         sender_id: config.senderId,
       }),

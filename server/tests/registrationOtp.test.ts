@@ -100,7 +100,7 @@ describe("registration OTP service", () => {
       "recipient",
       "sender_id",
     ]);
-    expect(body.recipient).toBe(testPhone);
+    expect(body.recipient).toBe("+639123456780");
     expect(body.sender_id).toBe("Unisoft");
     expect(
       /^Your Havestra verification code is \d{6}\. It expires in 10 minutes\.$/.test(

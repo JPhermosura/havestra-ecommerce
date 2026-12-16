@@ -41,12 +41,42 @@ describe("UniSMS delivery", () => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        recipient: phone,
+        recipient: "+639123456780",
         content,
         sender_id: "Unisoft",
       }),
     });
     expect(log).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["09911234567", "+639911234567"],
+    ["+63 991-123-4567", "+639911234567"],
+    ["639911234567", "+639911234567"],
+  ])("formats DITO recipient %s as %s for UniSMS", async (input, expected) => {
+    const fetchMock = vi.fn().mockResolvedValue(providerResponse(201, successBody));
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await expect(sendUniSms(config, input, content)).resolves.toBeUndefined();
+
+    const requestOptions = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(JSON.parse(String(requestOptions.body))).toEqual({
+      recipient: expected,
+      content,
+      sender_id: "Unisoft",
+    });
+  });
+
+  it("rejects malformed recipients before making a provider request", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(sendUniSms(config, "099123", content)).rejects.toMatchObject({
+      name: "UniSmsError",
+      message: "Phone number must be a valid Philippine mobile number.",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it.each([401, 403, 422, 429, 503])(
@@ -76,6 +106,36 @@ describe("UniSMS delivery", () => {
       expect(diagnostics).not.toContain(config.apiKey);
     }
   );
+
+  it("captures sanitized UniSMS 422 validation details", async () => {
+    const responseBody = {
+      errors: {
+        recipient: ["Recipient +639911234567 was rejected"],
+        sender_id: ["Sender ID is not available for this account"],
+      },
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(providerResponse(422, responseBody));
+    vi.stubGlobal("fetch", fetchMock);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await expect(sendUniSms(config, "09911234567", content)).rejects.toMatchObject({
+      name: "UniSmsError",
+    });
+
+    expect(log).toHaveBeenCalledWith(
+      "[UniSMS] SMS delivery failed",
+      expect.objectContaining({
+        status: 422,
+        details: expect.stringContaining(
+          "sender_id: Sender ID is not available for this account"
+        ),
+      })
+    );
+    expect(JSON.stringify(log.mock.calls)).not.toContain("+639911234567");
+    expect(JSON.stringify(log.mock.calls)).not.toContain("09911234567");
+  });
 
   it("redacts formatted phones, OTPs, API credentials, and full authorization headers", async () => {
     const encodedCredentials = Buffer.from(`${config.apiKey}:`).toString("base64");
