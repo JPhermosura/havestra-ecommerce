@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { ArrowLeft, Eye, EyeOff, Loader2, Lock, Phone } from "lucide-react";
+import { Eye, EyeOff, Loader2, Lock, Phone } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import BackIconButton from "@/components/BackIconButton";
 
 type ResetStep = "phone" | "otp" | "password" | "success";
 
@@ -211,9 +212,8 @@ export default function PasswordReset() {
                   autoComplete="tel"
                   value={phone}
                   onChange={event => setPhone(event.target.value)}
-                  placeholder="09171234567"
                   aria-describedby={error ? "reset-error" : undefined}
-                  className="w-full pl-10"
+                  className="h-11 w-full pl-10"
                   disabled={isSubmitting}
                 />
               </div>
@@ -226,7 +226,7 @@ export default function PasswordReset() {
             <Button
               type="submit"
               disabled={isSubmitting}
-              className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white"
+              className="h-11 w-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white"
             >
               {isSubmitting ? (
                 <>
@@ -270,8 +270,7 @@ export default function PasswordReset() {
                 onChange={event =>
                   setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
                 }
-                placeholder="000000"
-                className="w-full text-center tracking-[0.4em]"
+                className="h-11 w-full text-center tracking-[0.4em]"
                 disabled={isSubmitting || secondsUntilExpiry === 0}
               />
             </div>
@@ -293,7 +292,7 @@ export default function PasswordReset() {
             <Button
               type="submit"
               disabled={isSubmitting || secondsUntilExpiry === 0}
-              className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white"
+              className="h-11 w-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white"
             >
               {isSubmitting ? (
                 <>
@@ -309,7 +308,7 @@ export default function PasswordReset() {
                 type="button"
                 onClick={changePhone}
                 disabled={isSubmitting}
-                className="text-gray-600 hover:text-gray-800"
+                className="min-h-11 px-2 text-gray-600 hover:text-gray-800"
               >
                 Change phone
               </button>
@@ -317,7 +316,7 @@ export default function PasswordReset() {
                 type="button"
                 onClick={handleRequestCode}
                 disabled={isSubmitting || secondsUntilResend > 0}
-                className="font-medium text-emerald-700 disabled:text-gray-400"
+                className="min-h-11 px-2 font-medium text-emerald-700 disabled:text-gray-400"
               >
                 {secondsUntilResend > 0
                   ? `Resend in ${secondsUntilResend}s`
@@ -358,7 +357,7 @@ export default function PasswordReset() {
             <Button
               type="submit"
               disabled={isSubmitting}
-              className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white"
+              className="h-11 w-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white"
             >
               {isSubmitting ? (
                 <>
@@ -373,7 +372,7 @@ export default function PasswordReset() {
               type="button"
               onClick={changePhone}
               disabled={isSubmitting}
-              className="w-full text-sm text-gray-600 hover:text-gray-800"
+              className="min-h-11 w-full text-sm text-gray-600 hover:text-gray-800"
             >
               Start over
             </button>
@@ -389,7 +388,7 @@ export default function PasswordReset() {
             <Button
               type="button"
               onClick={goToLogin}
-              className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white"
+              className="h-11 w-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white"
             >
               Return to sign in
             </Button>
@@ -397,14 +396,11 @@ export default function PasswordReset() {
         )}
 
         {step !== "success" && (
-          <div className="mt-6 text-center">
-            <Link
+          <div className="mt-6 flex justify-center">
+            <BackIconButton
               href="/login"
-              className="inline-flex items-center gap-1 text-sm font-medium text-emerald-700 hover:text-emerald-800"
-            >
-              <ArrowLeft size={16} />
-              Back to sign in
-            </Link>
+              label="Back to sign in"
+            />
           </div>
         )}
         {step === "success" && (
@@ -455,8 +451,7 @@ function PasswordField({
           autoComplete="new-password"
           value={value}
           onChange={event => onChange(event.target.value)}
-          placeholder="At least 6 characters"
-          className="w-full pr-10"
+          className="h-11 w-full pr-10"
           disabled={disabled}
         />
         <button
@@ -467,7 +462,7 @@ function PasswordField({
               ? `Hide ${label.toLowerCase()}`
               : `Show ${label.toLowerCase()}`
           }
-          className="absolute right-3 top-2/4 -translate-y-2/4 text-gray-500 hover:text-gray-700"
+          className="absolute right-0 top-2/4 flex h-11 w-11 -translate-y-2/4 items-center justify-center text-gray-500 hover:text-gray-700"
           disabled={disabled}
         >
           {visible ? <EyeOff size={18} /> : <Eye size={18} />}

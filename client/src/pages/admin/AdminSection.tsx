@@ -1,6 +1,5 @@
 import { useLocation } from "wouter";
-import { ArrowLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import BackIconButton from "@/components/BackIconButton";
 import Users from "./Users";
 import Approvals from "./Approvals";
 import Products from "./Products";
@@ -10,6 +9,7 @@ import Reports from "./Reports";
 import Complaints from "./Complaints";
 import AdminSettings from "./AdminSettings";
 import AuditHistory from "./AuditHistory";
+import HarvestReservations from "./HarvestReservations";
 
 const sectionMap: Record<string, { title: string; description: string }> = {
   users: {
@@ -56,6 +56,11 @@ const sectionMap: Record<string, { title: string; description: string }> = {
     description:
       "Review administrative activity and identity verification decisions.",
   },
+  harvest: {
+    title: "Harvest & Reservations",
+    description:
+      "Read-only monitoring of harvest listings and buyer reservations.",
+  },
 };
 
 export default function AdminSection() {
@@ -80,14 +85,11 @@ export default function AdminSection() {
               {section.description}
             </p>
           </div>
-          <Button
-            variant="outline"
-            className="w-full border-emerald-200 text-emerald-800 transition-colors hover:bg-emerald-50 sm:w-auto"
+          <BackIconButton
+            label="Back to Admin Dashboard"
             onClick={() => navigate("/admin")}
-          >
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Dashboard
-          </Button>
+            className="self-end sm:self-auto"
+          />
         </div>
 
         {sectionKey === "users" ? (
@@ -108,6 +110,8 @@ export default function AdminSection() {
           <AdminSettings />
         ) : sectionKey === "audit" ? (
           <AuditHistory />
+        ) : sectionKey === "harvest" ? (
+          <HarvestReservations />
         ) : (
           <div className="rounded-2xl border border-slate-200 bg-white p-6 text-slate-600">
             This admin page is not available.

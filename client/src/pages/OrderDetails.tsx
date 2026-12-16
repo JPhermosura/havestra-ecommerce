@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import axios from "axios";
 import { Button } from "@/components/ui/button";
+import BackIconButton from "@/components/BackIconButton";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -176,12 +177,11 @@ export default function OrderDetails() {
           <p className="text-gray-600 mb-6">
             We couldn't load the order details for this ID.
           </p>
-          <Button
-            className="w-full bg-emerald-500 hover:bg-emerald-600 text-white"
+          <BackIconButton
+            label="Back to orders"
             onClick={() => navigate(backPath)}
-          >
-            Back to Orders
-          </Button>
+            className="mx-auto"
+          />
         </div>
       </div>
     );
@@ -199,12 +199,11 @@ export default function OrderDetails() {
               Details for your selected order.
             </p>
           </div>
-          <Button
-            className="bg-emerald-500 hover:bg-emerald-600 text-white"
+          <BackIconButton
+            label="Back to orders"
             onClick={() => navigate(backPath)}
-          >
-            Back to Orders
-          </Button>
+            className="self-start sm:self-auto"
+          />
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[1.4fr_0.6fr]">

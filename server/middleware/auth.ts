@@ -89,3 +89,56 @@ export function requireVerifiedSeller(
   }
   return next();
 }
+
+export function requireApprovedSeller(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+) {
+  const user = req.user;
+  if (!user) {
+    return res.status(401).json({ error: "Authentication required" });
+  }
+  if (user.role !== "seller") {
+    return res
+      .status(403)
+      .json({ error: "Only seller accounts can manage seller operations" });
+  }
+
+  const legacyVerified =
+    user.isIdVerified === true &&
+    user.idVerificationStatus === "not_submitted";
+  if (
+    user.idVerificationStatus === "rejected" ||
+    !user.isIdVerified ||
+    (user.idVerificationStatus !== "verified" && !legacyVerified)
+  ) {
+    return res.status(403).json({
+      error:
+        user.idVerificationStatus === "rejected"
+          ? "Your identity verification was rejected. Review the feedback before managing seller operations."
+          : "Complete identity verification before managing seller operations.",
+    });
+  }
+  if (!user.isSellerApproved) {
+    return res.status(403).json({
+      error:
+        "Your seller account must be approved before managing seller operations.",
+    });
+  }
+  return next();
+}
+
+export function requireApprovedSellerOrAdmin(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction
+) {
+  if (!req.user) {
+    return res.status(401).json({ error: "Authentication required" });
+  }
+  if (req.user.role === "admin") {
+    return next();
+  }
+  return requireApprovedSeller(req, res, next);
+}

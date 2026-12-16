@@ -21,7 +21,7 @@ export default function Cart() {
             <p className="text-gray-600 mb-8">
               Add some products to get started!
             </p>
-            <Link href="/products" className="inline-block bg-emerald-500 hover:bg-emerald-600 text-white font-medium px-6 py-3 rounded-lg transition-colors">
+            <Link href="/buyer" className="inline-block bg-emerald-500 hover:bg-emerald-600 text-white font-medium px-6 py-3 rounded-lg transition-colors">
                 Continue Shopping
             </Link>
           </div>
@@ -42,10 +42,10 @@ export default function Cart() {
               {items.map((item, index) => (
                 <div
                   key={item.id}
-                  className={`flex gap-4 p-6 ${index !== items.length - 1 ? "border-b border-gray-200" : ""}`}
+                  className={`grid grid-cols-[5rem_minmax(0,1fr)] gap-3 p-4 sm:flex sm:gap-4 sm:p-6 ${index !== items.length - 1 ? "border-b border-gray-200" : ""}`}
                 >
                   {/* Product Image */}
-                  <div className="w-24 h-24 bg-gray-100 rounded-lg overflow-hidden flex-shrink-0">
+                  <div className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-lg bg-gray-100 sm:h-24 sm:w-24">
                     <img
                       src={normalizeImageUrl(item.image)}
                       alt={item.title}
@@ -59,7 +59,7 @@ export default function Cart() {
                   </div>
 
                   {/* Product Info */}
-                  <div className="flex-1 min-w-0">
+                  <div className="min-w-0 flex-1">
                     <Link href={`/product/${item.id}`} className="text-lg font-semibold text-gray-900 hover:text-emerald-600 transition-colors line-clamp-2">
                         {item.title}
                     </Link>
@@ -72,31 +72,43 @@ export default function Cart() {
                   </div>
 
                   {/* Quantity Control */}
-                  <div className="flex items-center gap-2 border border-gray-200 rounded-lg p-1">
+                  <div className="col-span-2 flex items-center justify-between gap-3 sm:col-span-1 sm:justify-start">
+                    <div className="flex items-center gap-2 rounded-lg border border-gray-200 p-1">
+                      <button
+                        type="button"
+                        aria-label={`Decrease quantity of ${item.title}`}
+                        onClick={() =>
+                          updateQuantity(item.id, item.quantity - 1)
+                        }
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-gray-600 transition-colors hover:bg-gray-100"
+                      >
+                        <Minus size={16} />
+                      </button>
+                      <span className="w-8 text-center font-medium text-gray-900">
+                        {item.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Increase quantity of ${item.title}`}
+                        onClick={() =>
+                          updateQuantity(item.id, item.quantity + 1)
+                        }
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-gray-600 transition-colors hover:bg-gray-100"
+                      >
+                        <Plus size={16} />
+                      </button>
+                    </div>
+
+                    {/* Remove Button */}
                     <button
-                      onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                      className="p-1 text-gray-600 hover:bg-gray-100 transition-colors"
+                      type="button"
+                      aria-label={`Remove ${item.title} from cart`}
+                      onClick={() => removeFromCart(item.id)}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-red-600 transition-colors hover:bg-red-50"
                     >
-                      <Minus size={16} />
-                    </button>
-                    <span className="w-8 text-center font-medium text-gray-900">
-                      {item.quantity}
-                    </span>
-                    <button
-                      onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                      className="p-1 text-gray-600 hover:bg-gray-100 transition-colors"
-                    >
-                      <Plus size={16} />
+                      <Trash2 size={20} />
                     </button>
                   </div>
-
-                  {/* Remove Button */}
-                  <button
-                    onClick={() => removeFromCart(item.id)}
-                    className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                  >
-                    <Trash2 size={20} />
-                  </button>
                 </div>
               ))}
             </div>
@@ -104,7 +116,7 @@ export default function Cart() {
             {/* Continue Shopping */}
             <div className="mt-6">
               <Link
-                href="/products"
+                href="/buyer"
                 className="text-emerald-600 hover:text-emerald-700 font-medium"
               >
                 ← Continue Shopping
@@ -142,7 +154,7 @@ export default function Cart() {
               {/* Checkout Button */}
               <Button
                 onClick={() => navigate("/checkout")}
-                className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-medium py-3 rounded-lg transition-all duration-200 mb-3"
+                className="min-h-11 w-full bg-gradient-to-r from-emerald-500 to-teal-500 font-medium text-white transition-all duration-200 hover:from-emerald-600 hover:to-teal-600"
               >
                 Proceed to Checkout
               </Button>
@@ -150,18 +162,11 @@ export default function Cart() {
               {/* Clear Cart */}
               <Button
                 onClick={clearCart}
-                className="w-full bg-gray-200 text-gray-900 hover:bg-gray-300 font-medium py-3 rounded-lg transition-all duration-200"
+                className="min-h-11 w-full bg-gray-200 font-medium text-gray-900 transition-all duration-200 hover:bg-gray-300"
               >
                 Clear Cart
               </Button>
 
-              {/* Info Box */}
-              <div className="mt-6 bg-blue-50 border border-blue-200 rounded-lg p-4">
-                <p className="text-xs text-blue-900">
-                  <strong>Free shipping</strong> at checkout.{" "}
-                  <strong>30-day returns</strong> on all items.
-                </p>
-              </div>
             </div>
           </div>
         </div>

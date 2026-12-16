@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import axios from "axios";
 import {
   Camera,
@@ -6,7 +6,6 @@ import {
   RotateCcw,
   ShieldCheck,
   Trash2,
-  Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
@@ -25,6 +24,7 @@ type IdSide = "front" | "back";
 
 export default function IdVerificationStatus() {
   const { user } = useAuth();
+  const hideIcons = user?.role === "seller" || user?.role === "admin";
   const [status, setStatus] = useState<VerificationStatus>(
     user?.idVerificationStatus || "not_submitted"
   );
@@ -44,13 +44,11 @@ export default function IdVerificationStatus() {
   const [back, setBack] = useState<File | null>(null);
   const [frontPreview, setFrontPreview] = useState("");
   const [backPreview, setBackPreview] = useState("");
+  const [ocrText, setOcrText] = useState("");
+  const [ocrNotice, setOcrNotice] = useState("");
   const [imageErrors, setImageErrors] = useState<Partial<Record<IdSide, string>>>({});
   const [consent, setConsent] = useState(false);
   const [scannerSide, setScannerSide] = useState<IdSide | null>(null);
-  const uploadInputRefs = useRef<Record<IdSide, HTMLInputElement | null>>({
-    front: null,
-    back: null,
-  });
   const isPassport = user?.idType?.toLowerCase() === "passport";
 
   const loadStatus = async () => {
@@ -94,6 +92,28 @@ export default function IdVerificationStatus() {
     setImageErrors(current => ({ ...current, [side]: "" }));
     try {
       const preview = await validateIdImage(file);
+      const formData = new FormData();
+      const frontImage = side === "front" ? file : front;
+      const backImage = side === "back" ? file : back;
+      if (frontImage) formData.append("idFront", frontImage);
+      if (backImage) formData.append("idBack", backImage);
+      let recognizedText = "";
+      let recognitionNotice = "";
+      try {
+        const { data } = await axios.post(
+          "/api/auth/id-documents/preview",
+          formData
+        );
+        recognizedText =
+          typeof data?.recognizedText === "string" ? data.recognizedText : "";
+        if (!recognizedText) {
+          recognitionNotice =
+            "No readable text was recognized. Review the image manually.";
+        }
+      } catch {
+        recognitionNotice =
+          "Text recognition is unavailable. Review the image manually before resubmitting.";
+      }
       if (side === "front") {
         setFront(file);
         setFrontPreview(preview);
@@ -101,6 +121,8 @@ export default function IdVerificationStatus() {
         setBack(file);
         setBackPreview(preview);
       }
+      setOcrText(recognizedText);
+      setOcrNotice(recognitionNotice);
       return true;
     } catch (error) {
       const message =
@@ -121,6 +143,8 @@ export default function IdVerificationStatus() {
       setBack(null);
       setBackPreview("");
     }
+    setOcrText("");
+    setOcrNotice("");
     setImageErrors(current => ({ ...current, [side]: "" }));
   };
 
@@ -154,6 +178,8 @@ export default function IdVerificationStatus() {
       setBack(null);
       setFrontPreview("");
       setBackPreview("");
+      setOcrText("");
+      setOcrNotice("");
       setConsent(false);
       toast.success(data.message || "ID resubmitted for review.");
     } catch (error) {
@@ -172,9 +198,11 @@ export default function IdVerificationStatus() {
       <div className="mx-auto max-w-4xl space-y-6">
         <header className="rounded-3xl bg-[#245c3a] px-5 py-6 text-white shadow-sm sm:px-8 sm:py-8">
           <div className="flex items-start gap-4">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/10">
-              <ShieldCheck className="h-6 w-6" aria-hidden="true" />
-            </span>
+            {!hideIcons && (
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/10">
+                <ShieldCheck className="h-6 w-6" aria-hidden="true" />
+              </span>
+            )}
             <div>
               <p className="text-sm font-semibold text-[#dcebdd]">
                 Account security
@@ -214,7 +242,9 @@ export default function IdVerificationStatus() {
             role="status"
             className="flex items-center gap-3 rounded-2xl border border-[#d7e4d7] bg-white p-5 text-sm text-slate-700 shadow-sm"
           >
-            <Loader2 className="h-5 w-5 animate-spin text-[#245c3a]" />
+            {!hideIcons && (
+              <Loader2 className="h-5 w-5 animate-spin text-[#245c3a]" />
+            )}
             Loading verification status…
           </div>
         ) : (
@@ -226,6 +256,7 @@ export default function IdVerificationStatus() {
             submittedAt={submittedAt}
             nameConsistent={nameConsistent}
             heading="Identity verification status"
+            hideIcon={hideIcons}
             onRetry={() =>
               document
                 .getElementById("id-resubmission-upload")
@@ -241,7 +272,7 @@ export default function IdVerificationStatus() {
           >
             <div>
               <p className="text-sm font-semibold text-[#4d8b55]">
-                Secure document upload
+                Secure camera scan
               </p>
               <h2 className="mt-1 text-xl font-bold text-slate-950">
                 Resubmit ID {isPassport ? "page" : "photos"}
@@ -250,7 +281,7 @@ export default function IdVerificationStatus() {
                 {isPassport
                   ? "Provide a clear image of your passport information/photo page."
                   : "Provide clear, complete images of both sides of your ID."}{" "}
-                JPG, JPEG, PNG, and WEBP are accepted.
+                Use your device camera to capture the document. Gallery and file uploads are not supported.
               </p>
             </div>
 
@@ -283,22 +314,19 @@ export default function IdVerificationStatus() {
                         />
                       ) : (
                         <div className="flex flex-col items-center gap-2 px-4 text-center text-sm text-slate-500">
-                          <Camera className="h-7 w-7 text-[#4d8b55]" />
-                          <span>No document selected</span>
+                          {!hideIcons && (
+                            <Camera className="h-7 w-7 text-[#4d8b55]" />
+                          )}
+                          <span>No scan captured</span>
                         </div>
                       )}
                     </div>
-                    {file && (
-                      <p className="mt-2 truncate text-xs text-slate-600">
-                        {file.name}
-                      </p>
-                    )}
                     {imageErrors[side] && (
                       <p role="alert" className="mt-2 text-sm text-red-700">
                         {imageErrors[side]}
                       </p>
                     )}
-                    <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                    <div className="mt-4 grid gap-2">
                       <Button
                         type="button"
                         variant="outline"
@@ -306,18 +334,8 @@ export default function IdVerificationStatus() {
                         onClick={() => setScannerSide(side)}
                         className="min-h-11 border-[#9db79f] text-[#245c3a] hover:bg-[#edf4eb]"
                       >
-                        <Camera className="h-4 w-4" />
-                        {file ? "Retake" : "Scan with camera"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={isProcessingImage || isSubmitting}
-                        onClick={() => uploadInputRefs.current[side]?.click()}
-                        className="min-h-11 border-[#9db79f] text-[#245c3a] hover:bg-[#edf4eb]"
-                      >
-                        <Upload className="h-4 w-4" />
-                        {file ? "Replace" : "Upload"}
+                        {!hideIcons && <Camera className="h-4 w-4" />}
+                        {file ? "Retake scan" : "Scan with camera"}
                       </Button>
                       {file && (
                         <Button
@@ -327,24 +345,11 @@ export default function IdVerificationStatus() {
                           onClick={() => removeImage(side)}
                           className="min-h-10 text-slate-700 hover:bg-red-50 hover:text-red-800 sm:col-span-2"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          {!hideIcons && <Trash2 className="h-4 w-4" />}
                           Remove image
                         </Button>
                       )}
                     </div>
-                    <input
-                      ref={element => {
-                        uploadInputRefs.current[side] = element;
-                      }}
-                      type="file"
-                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                      onChange={event => {
-                        void chooseImage(event.currentTarget.files?.[0], side);
-                        event.currentTarget.value = "";
-                      }}
-                      className="hidden"
-                      aria-label={`Upload ${sideLabel} of ID from device`}
-                    />
                   </article>
                 );
               })}
@@ -352,9 +357,36 @@ export default function IdVerificationStatus() {
 
             {isProcessingImage && (
               <p role="status" className="text-sm text-slate-600">
-                <Loader2 className="mr-2 inline h-4 w-4 animate-spin text-[#245c3a]" />
-                Checking image quality…
+                {!hideIcons && (
+                  <Loader2 className="mr-2 inline h-4 w-4 animate-spin text-[#245c3a]" />
+                )}
+                Checking the captured image and reading its text…
               </p>
+            )}
+
+            {(front || back) && (
+              <section
+                aria-label="Recognized ID information"
+                className="rounded-2xl border border-[#dce5d8] bg-[#fbfcf8] p-4"
+              >
+                <h3 className="text-sm font-bold text-slate-900">
+                  Review recognized information
+                </h3>
+                <p className="mt-1 text-xs leading-5 text-slate-600">
+                  OCR is only a reading aid. It may be wrong and does not
+                  verify that an ID is genuine. This preview is temporary and
+                  is not saved.
+                </p>
+                {ocrText ? (
+                  <pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-white p-3 text-xs text-slate-800">
+                    {ocrText}
+                  </pre>
+                ) : (
+                  <p role="status" className="mt-2 text-xs text-amber-800">
+                    {ocrNotice || "Checking the captured image…"}
+                  </p>
+                )}
+              </section>
             )}
 
             <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#dce5d8] bg-[#fbfcf8] p-4 text-sm leading-6 text-slate-700">
@@ -385,12 +417,14 @@ export default function IdVerificationStatus() {
               >
                 {isSubmitting ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    {!hideIcons && (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    )}
                     Uploading {uploadProgress}%
                   </>
                 ) : (
                   <>
-                    <RotateCcw className="h-4 w-4" />
+                    {!hideIcons && <RotateCcw className="h-4 w-4" />}
                     Resubmit for review
                   </>
                 )}
@@ -418,11 +452,7 @@ export default function IdVerificationStatus() {
           }
           onAccept={file => chooseImage(file, scannerSide)}
           onClose={() => setScannerSide(null)}
-          onUseUpload={() => {
-            const side = scannerSide;
-            setScannerSide(null);
-            uploadInputRefs.current[side]?.click();
-          }}
+          hideIcons={hideIcons}
         />
       )}
     </main>

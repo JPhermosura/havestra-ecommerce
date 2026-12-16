@@ -6,7 +6,7 @@ import sharp, { type Metadata } from "sharp";
 import { ReviewModel } from "../models/Review.js";
 import { OrderModel } from "../models/Order.js";
 import { ProductModel } from "../models/Product.js";
-import { requireAuth, AuthRequest } from "../middleware/auth.js";
+import { requireAuth, requireApprovedSeller, AuthRequest } from "../middleware/auth.js";
 import { publishNotifications } from "../services/notifications.js";
 
 const router = Router();
@@ -264,7 +264,7 @@ router.post(
   }
 );
 
-router.post("/reply", requireAuth, async (req: AuthRequest, res) => {
+router.post("/reply", requireAuth, requireApprovedSeller, async (req: AuthRequest, res) => {
   const { reviewId, reply } = req.body;
   if (
     !mongoose.Types.ObjectId.isValid(reviewId) ||

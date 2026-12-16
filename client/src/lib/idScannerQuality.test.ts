@@ -9,7 +9,8 @@ function createClearFrame() {
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const insideCard = x >= 8 && x < 152 && y >= 7 && y < 93;
-      const hasText = insideCard && y % 9 >= 4 && y % 9 <= 5 && x > 24 && x < 138;
+      const hasText =
+        insideCard && y % 9 >= 4 && y % 9 <= 5 && x > 24 && x < 138;
       const shade = hasText ? 35 : insideCard ? 184 : 80;
       const index = (y * width + x) * 4;
       rgba[index] = shade;
@@ -26,21 +27,19 @@ describe("ID camera frame quality checks", () => {
     const analysis = analyzeIdFrame(createClearFrame(), width, height);
 
     expect(analysis.checks).toEqual({
-      edgesVisible: true,
-      aligned: true,
+      readable: true,
       focused: true,
       lighting: true,
       glare: true,
     });
   });
 
-  it("flags a frame without visible card edges as not aligned", () => {
+  it("rejects a frame without useful document detail", () => {
     const rgba = createClearFrame();
     rgba.fill(160);
     const analysis = analyzeIdFrame(rgba, width, height);
 
-    expect(analysis.checks.edgesVisible).toBe(false);
-    expect(analysis.checks.aligned).toBe(false);
+    expect(analysis.checks.readable).toBe(false);
     expect(analysis.checks.focused).toBe(false);
   });
 

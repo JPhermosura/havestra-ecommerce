@@ -30,10 +30,6 @@ export default function AdminComplaints() {
   return (
     <div className="bg-slate-50 min-h-screen p-8">
       <div className="max-w-6xl mx-auto space-y-6">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold">Complaints</h1>
-        </div>
-
         <div className="bg-white rounded-2xl shadow p-4">
           <div className="flex items-center gap-2 mb-4">
             <select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }} className="rounded-lg border px-3 py-2">

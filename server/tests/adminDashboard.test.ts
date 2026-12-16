@@ -58,11 +58,31 @@ describe("admin dashboard API", () => {
 
   it("returns the dashboard summary and safe recent activity for admins", async () => {
     const createdAt = new Date("2026-10-14T00:00:00.000Z");
+    const mixedAccounts = [
+      { role: "buyer", isFarmer: false, isSellerApproved: false },
+      { role: "buyer", isFarmer: false, isSellerApproved: false },
+      { role: "seller", isFarmer: true, isSellerApproved: false },
+      { role: "seller", isFarmer: true, isSellerApproved: true },
+      { role: "seller", isFarmer: false, isSellerApproved: false },
+      { role: "admin", isFarmer: true, isSellerApproved: false },
+      { role: "admin", isFarmer: false, isSellerApproved: false },
+    ] as const;
     vi.spyOn(UserModel, "countDocuments")
-      .mockResolvedValueOnce(12)
-      .mockResolvedValueOnce(8)
-      .mockResolvedValueOnce(4)
-      .mockResolvedValueOnce(3);
+      .mockResolvedValueOnce(mixedAccounts.length as never)
+      .mockResolvedValueOnce(
+        mixedAccounts.filter(account => account.role === "buyer").length as never
+      )
+      .mockResolvedValueOnce(
+        mixedAccounts.filter(account => account.role === "seller").length as never
+      )
+      .mockResolvedValueOnce(
+        mixedAccounts.filter(
+          account =>
+            account.role === "seller" &&
+            account.isFarmer &&
+            !account.isSellerApproved
+        ).length as never
+      );
     vi.spyOn(ProductModel, "countDocuments").mockResolvedValue(8);
     vi.spyOn(OrderModel, "countDocuments")
       .mockResolvedValueOnce(19)
@@ -96,12 +116,26 @@ describe("admin dashboard API", () => {
       .set(authHeader());
 
     expect(response.status).toBe(200);
+    expect(UserModel.countDocuments).toHaveBeenNthCalledWith(1, {
+      role: { $in: ["buyer", "seller", "admin"] },
+    });
+    expect(UserModel.countDocuments).toHaveBeenNthCalledWith(2, {
+      role: "buyer",
+    });
+    expect(UserModel.countDocuments).toHaveBeenNthCalledWith(3, {
+      role: "seller",
+    });
+    expect(UserModel.countDocuments).toHaveBeenNthCalledWith(4, {
+      role: "seller",
+      isFarmer: true,
+      isSellerApproved: false,
+    });
     expect(response.body).toEqual({
       stats: {
-        users: 12,
-        buyers: 8,
-        sellers: 4,
-        sellersPending: 3,
+        users: 7,
+        buyers: 2,
+        sellers: 3,
+        sellersPending: 1,
         products: 8,
         orders: 19,
         totalSales: 1250,
@@ -123,6 +157,51 @@ describe("admin dashboard API", () => {
 
   });
 
+  it("counts exactly one Buyer, Seller, and Admin as three users", async () => {
+    const accounts = [
+      { role: "buyer" },
+      { role: "seller", isFarmer: true, isSellerApproved: false },
+      { role: "admin" },
+    ];
+    vi.spyOn(UserModel, "countDocuments")
+      .mockResolvedValueOnce(accounts.length as never)
+      .mockResolvedValueOnce(1 as never)
+      .mockResolvedValueOnce(1 as never)
+      .mockResolvedValueOnce(1 as never);
+    vi.spyOn(ProductModel, "countDocuments").mockResolvedValue(0);
+    vi.spyOn(OrderModel, "countDocuments").mockResolvedValue(0);
+    vi.spyOn(OrderModel, "aggregate").mockResolvedValue([]);
+    vi.spyOn(ComplaintModel, "countDocuments").mockResolvedValue(0);
+    vi.spyOn(AuditModel, "find").mockReturnValue({
+      sort: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue([]),
+    } as never);
+    vi.spyOn(OrderModel, "find").mockReturnValue({
+      sort: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+      lean: vi.fn().mockResolvedValue([]),
+    } as never);
+
+    const response = await request(createApp("admin"))
+      .get("/api/admin/dashboard")
+      .set(authHeader());
+
+    expect(response.status).toBe(200);
+    expect(response.body.stats).toMatchObject({
+      users: 3,
+      buyers: 1,
+      sellers: 1,
+      sellersPending: 1,
+    });
+    expect(UserModel.countDocuments).toHaveBeenNthCalledWith(
+      1,
+      { role: { $in: ["buyer", "seller", "admin"] } }
+    );
+  });
+
   it.each(["buyer", "seller"] as const)(
     "denies %s accounts access to admin management",
     async role => {
@@ -141,6 +220,28 @@ describe("admin dashboard API", () => {
     }
   );
 
+  it.each([
+    { label: "short", password: "ShortPass123!" },
+    { label: "over bcrypt's byte limit", password: "x".repeat(73) },
+  ])("rejects an admin password that is $label", async ({ password }) => {
+    const findUser = vi.spyOn(UserModel, "findOne");
+    const response = await request(createApp("admin"))
+      .post("/api/admin/create")
+      .set(authHeader())
+      .send({
+        email: "synthetic@example.test",
+        phone: "09123456780",
+        name: "Synthetic Admin",
+        password,
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe(
+      "Password must be between 14 and 72 UTF-8 bytes"
+    );
+    expect(findUser).not.toHaveBeenCalled();
+  });
+
   it("preserves Admin access to the existing create-admin management route", async () => {
     vi.spyOn(UserModel, "findOne").mockResolvedValue(null as never);
     vi.spyOn(UserModel.prototype, "save").mockResolvedValue(undefined as never);
@@ -153,7 +254,7 @@ describe("admin dashboard API", () => {
         email: "synthetic@example.test",
         phone: "09123456780",
         name: "Synthetic Admin",
-        password: "synthetic-password",
+        password: "StrongPass123!",
       });
 
     expect(response.status).toBe(201);

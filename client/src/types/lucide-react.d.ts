@@ -108,6 +108,10 @@ declare module "lucide-react" {
   export const List: LucideIcon;
   export const UserCheck: LucideIcon;
   export const FileText: LucideIcon;
+  export const ClipboardList: LucideIcon;
+  export const Boxes: LucideIcon;
+  export const Store: LucideIcon;
+  export const History: LucideIcon;
   export const Ban: LucideIcon;
   export const Award: LucideIcon;
   export const Image: LucideIcon;

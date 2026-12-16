@@ -1,11 +1,58 @@
 import { Router } from "express";
 import { OrderModel } from "../models/Order.js";
 import { ProductModel } from "../models/Product.js";
+import { ProductViewModel } from "../models/ProductView.js";
 import { UserModel } from "../models/User.js";
 import { ReviewModel } from "../models/Review.js";
-import { requireAuth, requireRole, AuthRequest } from "../middleware/auth.js";
+import {
+  requireAuth,
+  requireRole,
+  AuthRequest,
+} from "../middleware/auth.js";
+import mongoose from "mongoose";
 
 const router = Router();
+
+router.post(
+  "/buyer/history/:productId",
+  requireAuth,
+  requireRole("buyer"),
+  async (req: AuthRequest, res) => {
+    if (!mongoose.isValidObjectId(req.params.productId)) {
+      return res.status(400).json({ error: "Invalid product ID." });
+    }
+
+    const product = await ProductModel.findOne({
+      _id: req.params.productId,
+      isActive: { $ne: false },
+      status: { $ne: "inactive" },
+      approvalStatus: { $nin: ["pending", "rejected"] },
+    }).select("_id");
+    if (!product) {
+      return res.status(404).json({ error: "Product not found." });
+    }
+
+    await ProductViewModel.updateOne(
+      { buyerId: req.user._id, productId: product._id },
+      {
+        $set: { viewedAt: new Date() },
+        $setOnInsert: { buyerId: req.user._id, productId: product._id },
+      },
+      { upsert: true, runValidators: true }
+    );
+    return res.sendStatus(204);
+  }
+);
+
+router.delete(
+  "/buyer/history",
+  requireAuth,
+  requireRole("buyer"),
+  async (req: AuthRequest, res) => {
+    await ProductViewModel.deleteMany({ buyerId: req.user._id });
+    return res.sendStatus(204);
+  }
+);
 
 router.get(
   "/buyer",
@@ -64,9 +111,83 @@ router.get(
       isActive: { $ne: false },
       status: { $ne: "inactive" },
       approvalStatus: { $nin: ["pending", "rejected"] },
+      availability: "available",
+      stock: { $gt: 0 },
     })
       .sort({ rating: -1, createdAt: -1 })
       .limit(6);
+
+    const [recentDeliveredOrders, recentProductViews] = await Promise.all([
+      OrderModel.find({
+        buyerId: user._id,
+        $or: [{ status: "Delivered" }, { deliveryStatus: "Delivered" }],
+      })
+        .sort({ createdAt: -1 })
+        .limit(20)
+        .select("items.productId")
+        .lean() as Promise<
+        Array<{
+          items?: Array<{
+            productId?: { toString(): string } | string | null;
+          }>;
+        }>
+      >,
+      ProductViewModel.find({ buyerId: user._id })
+        .sort({ viewedAt: -1 })
+        .limit(20)
+        .select("productId")
+        .lean() as Promise<Array<{ productId?: { toString(): string } | string }>>,
+    ]);
+    const purchasedProductIds = new Set<string>();
+    for (const order of recentDeliveredOrders) {
+      for (const item of order.items || []) {
+        const productId = item.productId?.toString();
+        if (productId) purchasedProductIds.add(productId);
+      }
+    }
+    const purchasedProductIdList = Array.from(purchasedProductIds);
+    const viewedProductIds = Array.from(
+      new Set(
+        recentProductViews
+          .map(view => view.productId?.toString())
+          .filter((productId): productId is string => Boolean(productId))
+      )
+    );
+    const historyProductIds = Array.from(
+      new Set([...purchasedProductIdList, ...viewedProductIds])
+    );
+    const historyProducts = historyProductIds.length
+      ? await ProductModel.find({ _id: { $in: historyProductIds } })
+          .select("category")
+          .lean()
+      : [];
+    const categoryCounts = new Map<string, number>();
+    for (const product of historyProducts) {
+      if (product.category) {
+        categoryCounts.set(
+          product.category,
+          (categoryCounts.get(product.category) || 0) +
+            (purchasedProductIds.has(product._id.toString()) ? 2 : 1)
+        );
+      }
+    }
+    const preferredCategories = Array.from(categoryCounts.entries())
+      .sort((left, right) => right[1] - left[1])
+      .slice(0, 2)
+      .map(([category]) => category);
+    const personalizedProducts = preferredCategories.length
+      ? await ProductModel.find({
+          category: { $in: preferredCategories },
+          _id: { $nin: historyProductIds },
+          isActive: { $ne: false },
+          status: { $ne: "inactive" },
+          approvalStatus: { $nin: ["pending", "rejected"] },
+          availability: "available",
+          stock: { $gt: 0 },
+        })
+          .sort({ rating: -1, createdAt: -1 })
+          .limit(6)
+      : [];
 
     return res.json({
       stats: {
@@ -78,6 +199,14 @@ router.get(
         deliveryTracking,
       },
       featuredProducts,
+      recommendedProducts:
+        personalizedProducts.length > 0 ? personalizedProducts : featuredProducts,
+      recommendationType: personalizedProducts.length
+        ? purchasedProductIdList.length
+          ? "purchase_history"
+          : "browsing_history"
+        : "popular",
+      hasBrowsingHistory: recentProductViews.length > 0,
     });
   }
 );

@@ -2,7 +2,12 @@ import { Router } from "express";
 import mongoose from "mongoose";
 import { ProductModel } from "../models/Product.js";
 import { ReservationModel } from "../models/Reservation.js";
-import { requireAuth, requireRole, AuthRequest } from "../middleware/auth.js";
+import {
+  requireAuth,
+  requireRole,
+  requireApprovedSeller,
+  AuthRequest,
+} from "../middleware/auth.js";
 
 const router = Router();
 
@@ -207,7 +212,7 @@ router.patch(
 router.patch(
   "/:id/status",
   requireAuth,
-  requireRole("seller"),
+  requireApprovedSeller,
   async (req: AuthRequest, res) => {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(400).json({ error: "Invalid reservation ID." });

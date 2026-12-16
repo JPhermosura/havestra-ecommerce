@@ -10,6 +10,7 @@ import {
   AuthRequest,
 } from "../middleware/auth.js";
 import { publishNotifications } from "../services/notifications.js";
+import { escapeRegex } from "../utils/escapeRegex.js";
 
 const maxProductImageBytes = 5 * 1024 * 1024;
 const allowedProductCategories = new Set(["Fruits", "Vegetables"]);
@@ -270,10 +271,6 @@ function getUploadedProductImages(req: AuthRequest) {
   return files.map(
     file => `data:${file.mimetype};base64,${file.buffer.toString("base64")}`
   );
-}
-
-function escapeRegex(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 router.get(

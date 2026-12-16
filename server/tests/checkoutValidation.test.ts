@@ -135,27 +135,37 @@ describe("checkout validation", () => {
     expect(response.body.error).toContain("no longer available");
   });
 
-  it("derives totals from the current product price and normalizes COD", async () => {
+  it("accepts COD without a buyer email and derives totals from current prices", async () => {
     vi.spyOn(ProductModel, "findById").mockResolvedValue(
       availableProduct() as never
     );
     vi.spyOn(ProductModel, "findOneAndUpdate").mockResolvedValue(
       availableProduct(3) as never
     );
-    vi.spyOn(OrderModel.prototype, "save").mockResolvedValue(
-      undefined as never
+    let savedOrder: InstanceType<typeof OrderModel> | undefined;
+    vi.spyOn(OrderModel.prototype, "save").mockImplementation(
+      async function (this: InstanceType<typeof OrderModel>) {
+        savedOrder = this;
+        return undefined as never;
+      }
     );
     vi.spyOn(NotificationModel, "insertMany").mockResolvedValue([] as never);
 
     const response = await orderRequest(createApp(), {
       items: [{ productId, quantity: 2 }],
-      shippingAddress: { street: "1 Farm Road" },
+      shippingAddress: {
+        street: "1 Farm Road",
+        city: "Quezon City",
+        province: "Metro Manila",
+        zipCode: "1100",
+      },
       paymentMethod: "COD",
     });
 
     expect(response.status).toBe(201);
     expect(response.body.paymentMethod).toBe("cod");
     expect(response.body.totalAmount).toBe(50);
+    expect(savedOrder?.buyerEmail).toBeUndefined();
   });
 
   it("rejects checkout when atomic reservation finds stock changed after validation", async () => {

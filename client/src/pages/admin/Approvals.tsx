@@ -33,7 +33,6 @@ export default function AdminApprovals() {
     <div className="bg-slate-50 min-h-screen p-8">
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold">ID & Seller Approvals</h1>
           <div className="flex items-center gap-2">
             <Input placeholder="Search name, phone or farm" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
             <Button onClick={() => { setSearch(""); setPage(1); }}>Reset</Button>

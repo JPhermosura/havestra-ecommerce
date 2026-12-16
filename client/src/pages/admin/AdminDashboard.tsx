@@ -2,16 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import axios from "axios";
 import {
-  User,
-  Users,
-  ShieldCheck,
-  Package,
-  ShoppingCart,
-  TrendingUp,
-  Truck,
-  MessageCircle,
-} from "lucide-react";
-import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
@@ -20,9 +10,22 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import {
+  Calendar,
+  ClipboardList,
+  FileText,
+  History,
+  MessageSquare,
+  Package,
+  Store,
+  TrendingUp,
+  Truck,
+  UserCheck,
+  User,
+  Users,
+} from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import BrandWatermark from "@/components/BrandWatermark";
-import BrandMark from "@/components/BrandMark";
+import DashboardStatCard from "@/components/DashboardStatCard";
 
 type AdminDashboardResponse = {
   stats: {
@@ -64,57 +67,66 @@ export default function AdminDashboard() {
     if (!stats) return null;
     const cards = [
       {
-        icon: Users,
         label: "Total Users",
         value: stats.users,
+        description: "All registered accounts",
+        icon: Users,
         route: "/admin/users",
       },
       {
-        icon: User,
         label: "Total Buyers",
         value: stats.buyers,
-        route: "/admin/users",
+        description: "Registered Buyer accounts",
+        icon: User,
+        route: "/admin/users?role=buyer",
       },
       {
-        icon: ShieldCheck,
         label: "Total Sellers",
         value: stats.sellers,
-        route: "/admin/sellers",
+        description: "Registered Seller accounts",
+        icon: Store,
+        route: "/admin/users?role=seller",
       },
       {
-        icon: ShieldCheck,
         label: "Pending Seller Approvals",
         value: stats.sellersPending,
+        description: "Awaiting admin review",
+        icon: UserCheck,
         route: "/admin/sellers",
       },
       {
-        icon: Package,
         label: "Total Products",
         value: stats.products,
+        description: "Marketplace listings",
+        icon: Package,
         route: "/admin/products",
       },
       {
-        icon: ShoppingCart,
         label: "Total Orders",
         value: stats.orders,
+        description: "Orders across the marketplace",
+        icon: ClipboardList,
         route: "/admin/orders",
       },
       {
-        icon: TrendingUp,
         label: "Total Sales",
         value: `₱${stats.totalSales.toLocaleString()}`,
+        description: "Completed marketplace sales",
+        icon: TrendingUp,
         route: "/admin/reports",
       },
       {
-        icon: MessageCircle,
         label: "Open Complaints",
         value: stats.complaints,
+        description: "Requiring admin attention",
+        icon: MessageSquare,
         route: "/admin/complaints",
       },
       {
-        icon: Truck,
         label: "Active Deliveries",
         value: stats.deliveriesActive,
+        description: "Orders awaiting fulfillment or in transit",
+        icon: Truck,
         route: "/admin/deliveries",
       },
     ];
@@ -127,28 +139,16 @@ export default function AdminDashboard() {
         >
           Platform overview
         </h2>
-        <div className="dashboard-grid grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        <div className="dashboard-grid grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {cards.map(card => (
-            <button
+            <DashboardStatCard
               key={card.label}
-              type="button"
-              onClick={() => navigate(card.route)}
-              className="dashboard-card group rounded-2xl border border-emerald-100 bg-gradient-to-br from-white to-emerald-50 p-3 text-left shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 sm:p-4"
-            >
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#16834A] transition-colors group-hover:bg-emerald-700 sm:h-10 sm:w-10">
-                  <card.icon className="h-4 w-4 text-white sm:h-5 sm:w-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-[#16834A] sm:text-sm">
-                    {card.label}
-                  </p>
-                  <p className="text-xl font-bold text-emerald-950 sm:text-2xl">
-                    {card.value}
-                  </p>
-                </div>
-              </div>
-            </button>
+              title={card.label}
+              value={card.value}
+              description={card.description}
+              icon={card.icon}
+              href={card.route}
+            />
           ))}
         </div>
       </section>
@@ -162,65 +162,70 @@ export default function AdminDashboard() {
           Platform management
         </h2>
         <p className="mt-1 text-sm text-slate-500">
-          Dedicated tools for users, listings, orders, and reporting.
+          Registration, harvest, and audit tools not shown in the overview.
         </p>
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         {[
           {
-            title: "Users",
-            href: "/admin/users",
-            icon: Users,
+            title: "Registrations",
+            description: "Review new account records",
+            icon: FileText,
+            href: "/admin/registrations",
           },
           {
-            title: "Products",
-            href: "/admin/products",
-            icon: Package,
-          },
-          {
-            title: "Orders",
-            href: "/admin/orders",
-            icon: ShoppingCart,
-          },
-          {
-            title: "Reports",
-            href: "/admin/reports",
-            icon: TrendingUp,
+            title: "Harvest & Reservations",
+            description: "Monitor harvest and reservations",
+            icon: Calendar,
+            href: "/admin/harvest",
           },
           {
             title: "Audit History",
+            description: "Review administrative changes",
+            icon: History,
             href: "/admin/audit",
-            icon: ShieldCheck,
           },
-        ].map(card => (
+        ].map(card => {
+          const Icon = card.icon;
+          return (
           <Link
             key={card.title}
             href={card.href}
-            className="dashboard-card group flex min-h-14 items-center gap-3 rounded-xl border border-emerald-100 bg-white px-3 py-3 shadow-sm transition-all hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            className="dashboard-card dashboard-action-card min-h-24 justify-start sm:min-h-28"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-[#16834A] transition-colors group-hover:bg-[#16834A] group-hover:text-white">
-              <card.icon className="h-4 w-4" />
-            </span>
-            <span className="text-sm font-semibold text-slate-900">
-              {card.title}
+            <span className="flex items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 shadow-sm sm:h-10 sm:w-10"
+              >
+                <Icon
+                  aria-hidden="true"
+                  className="dashboard-card-icon h-4 w-4 text-white sm:h-5 sm:w-5"
+                />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold leading-snug text-emerald-950 sm:text-base">
+                  {card.title}
+                </span>
+                <span className="mt-2 block text-xs text-slate-500">
+                  {card.description}
+                </span>
+              </span>
             </span>
           </Link>
-        ))}
+          );
+        })}
       </div>
     </section>
   );
 
   return (
     <div className="dashboard-surface relative isolate min-h-screen">
-      <BrandWatermark />
       <header className="sticky top-0 z-30 border-b border-emerald-100/80 bg-[#fffdf8]/90 shadow-sm backdrop-blur-xl">
         <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
           <div className="flex items-center justify-between gap-2 sm:gap-6">
             <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow-lg">
-                  <BrandMark className="h-6 w-6" />
-                </div>
                 <div className="min-w-0">
                   <h1 className="text-lg font-bold text-emerald-900 sm:text-xl">
                     Havestra
@@ -239,9 +244,10 @@ export default function AdminDashboard() {
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
-                      className="w-11 h-11 rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-lg hover:shadow-xl transition-all hover:scale-105 active:scale-95 duration-200 ease-out"
+                      aria-label="Open account menu"
+                      className="min-h-11 rounded-full bg-emerald-700 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-800"
                     >
-                      <User className="h-5 w-5" />
+                      Account
                     </button>
                   </DropdownMenuTrigger>
 

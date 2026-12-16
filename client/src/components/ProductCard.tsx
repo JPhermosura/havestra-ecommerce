@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { Heart, ShoppingCart, Star } from "lucide-react";
+import { ShoppingCart, Star } from "lucide-react";
 import { Product } from "@/services/productService";
 import { useCart } from "@/contexts/CartContext";
-import { useWishlist } from "@/contexts/WishlistContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { resolveProductImageUrl, placeholderImage } from "@/lib/utils";
@@ -17,10 +16,8 @@ export default function ProductCard({ product }: ProductCardProps) {
   const [isImageLoading, setIsImageLoading] = useState(true);
   const [isAddingToCart, setIsAddingToCart] = useState(false);
   const { addToCart } = useCart();
-  const { isInWishlist, addToWishlist, removeFromWishlist } = useWishlist();
   const { isAuthenticated } = useAuth();
   const [, navigate] = useLocation();
-  const inWishlist = isInWishlist(product.id);
 
   const handleAddToCart = async (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -51,15 +48,6 @@ export default function ProductCard({ product }: ProductCardProps) {
       toast.error("Failed to add product to cart.");
     } finally {
       setIsAddingToCart(false);
-    }
-  };
-
-  const handleWishlistToggle = (e: React.MouseEvent) => {
-    e.preventDefault();
-    if (inWishlist) {
-      removeFromWishlist(product.id);
-    } else {
-      addToWishlist(product.id);
     }
   };
 
@@ -98,19 +86,6 @@ export default function ProductCard({ product }: ProductCardProps) {
               -{discountPercentage}%
             </div>
           )}
-
-          {/* Wishlist Button */}
-          <button
-            onClick={handleWishlistToggle}
-            className="absolute top-2 right-2 sm:top-3 sm:right-3 w-8 h-8 sm:w-10 sm:h-10 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-md hover:bg-white transition-all duration-200"
-          >
-            <Heart
-              size={16}
-              className={
-                inWishlist ? "fill-red-500 text-red-500" : "text-gray-400"
-              }
-            />
-          </button>
 
           {/* Quick Add - Only on Desktop Hover */}
           <div className="absolute inset-x-0 bottom-0 p-3 translate-y-full group-hover:translate-y-0 transition-transform duration-300 hidden md:block pointer-events-none group-hover:pointer-events-auto">

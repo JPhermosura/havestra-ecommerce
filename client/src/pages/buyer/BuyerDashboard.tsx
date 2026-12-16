@@ -2,10 +2,11 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import axios from "axios";
-import { Toaster, toast } from "sonner";
+import { toast } from "sonner";
 import {
   Search,
   ChevronRight,
+  ClipboardList,
   Package,
   Clock,
   TrendingUp,
@@ -19,7 +20,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useCart } from "@/contexts/CartContext";
-import { getProducts, Product } from "@/services/productService";
+import {
+  BUYER_CATEGORIES,
+  getProducts,
+  Product,
+} from "@/services/productService";
 import BrandWatermark from "@/components/BrandWatermark";
 import { placeholderImage, resolveProductImageUrl } from "@/lib/utils";
 
@@ -60,12 +65,22 @@ type BuyerDashboardApiResponse = {
     totalSpent: number;
   };
   featuredProducts: any[];
+  recommendedProducts?: any[];
+  recommendationType?: "purchase_history" | "browsing_history" | "popular";
+  hasBrowsingHistory?: boolean;
 };
 
 export default function BuyerDashboard() {
   const [, navigate] = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const category = new URLSearchParams(window.location.search).get("category");
+    return BUYER_CATEGORIES.find(allowedCategory => allowedCategory === category) ?? "";
+  });
   const [isProcessingCart, setIsProcessingCart] = useState(false);
+  const [isClearingBrowsingHistory, setIsClearingBrowsingHistory] =
+    useState(false);
   const { addToCart } = useCart();
   const queryClient = useQueryClient();
 
@@ -87,11 +102,28 @@ export default function BuyerDashboard() {
     }
   );
 
-  const featuredProducts = (dashboardData?.featuredProducts || []).map(
-    normalizeApiProduct
-  );
+  const featuredProducts = (
+    dashboardData?.recommendedProducts || dashboardData?.featuredProducts || []
+  ).map(normalizeApiProduct);
+  const isPersonalizedRecommendation =
+    dashboardData?.recommendationType === "purchase_history" ||
+    dashboardData?.recommendationType === "browsing_history";
 
   const stats = dashboardData?.stats;
+
+  const clearBrowsingHistory = async () => {
+    setIsClearingBrowsingHistory(true);
+    try {
+      await axios.delete("/api/buyer/history");
+      await queryClient.invalidateQueries(["buyerDashboard"]);
+      toast.success("Browsing history cleared.");
+    } catch (error) {
+      console.error("Could not clear browsing history:", error);
+      toast.error("Browsing history could not be cleared.");
+    } finally {
+      setIsClearingBrowsingHistory(false);
+    }
+  };
 
   const handleAddToCart = async (product: Product) => {
     if (isProcessingCart) {
@@ -226,7 +258,7 @@ export default function BuyerDashboard() {
         label: "Total Orders",
         description: "All your orders",
         value: stats?.totalOrders,
-        icon: Package,
+        icon: ClipboardList,
         href: "/orders",
       },
       {
@@ -308,18 +340,64 @@ export default function BuyerDashboard() {
 
   const filteredProducts = featuredProducts.filter(
     product =>
-      product.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      product.farmerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      product.category.toLowerCase().includes(searchQuery.toLowerCase())
+      (!categoryFilter || product.category === categoryFilter) &&
+      (product.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        product.farmerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        product.category.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
   const renderFeaturedProducts = () => (
-    <section className="space-y-4">
+    <section className="space-y-4 rounded-3xl border border-emerald-100 bg-gradient-to-br from-emerald-50 via-[#fffdf8] to-lime-50 p-4 sm:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">
-            Featured Products
-          </h2>
+          <div className="flex items-center gap-2">
+            <Star className="h-6 w-6 text-emerald-700" aria-hidden="true" />
+            <h2 className="text-2xl font-bold text-slate-900">
+              {isPersonalizedRecommendation
+                ? "Recommended for you"
+                : "Fresh picks to explore"}
+            </h2>
+          </div>
+          <p className="mt-1 text-sm text-slate-600">
+            {isPersonalizedRecommendation
+              ? "More produce based on your recent browsing and delivered orders."
+              : "Popular fruits and vegetables to get you started."}
+          </p>
+          {dashboardData?.hasBrowsingHistory && (
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <p className="text-xs text-slate-500">
+                Browsing activity is private to your account and expires after
+                30 days.
+              </p>
+              <button
+                type="button"
+                onClick={() => void clearBrowsingHistory()}
+                disabled={isClearingBrowsingHistory}
+                className="min-h-11 rounded-lg px-3 text-sm font-medium text-emerald-800 underline-offset-4 hover:underline disabled:opacity-60"
+              >
+                {isClearingBrowsingHistory
+                  ? "Clearing..."
+                  : "Clear browsing history"}
+              </button>
+            </div>
+          )}
+          {categoryFilter && (
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <p className="text-sm text-slate-500">
+                Showing {categoryFilter}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setCategoryFilter("");
+                  navigate("/buyer", { replace: true });
+                }}
+                className="min-h-11 rounded-lg px-3 text-sm font-medium text-emerald-800 underline-offset-4 hover:underline"
+              >
+                Show all products
+              </button>
+            </div>
+          )}
           {searchQuery && (
             <p className="text-sm text-slate-500 mt-1">
               Found {filteredProducts.length} product
@@ -343,7 +421,7 @@ export default function BuyerDashboard() {
           role="alert"
           className="rounded-2xl border border-red-100 bg-white p-8 text-center text-sm text-red-700"
         >
-          Featured products could not be loaded.
+          Product recommendations could not be loaded.
         </div>
       ) : filteredProducts.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-100 p-8 text-center">
@@ -351,7 +429,9 @@ export default function BuyerDashboard() {
           <p className="text-lg font-semibold text-slate-900">
             {searchQuery
               ? "No products match your search."
-              : "No products available yet."}
+              : categoryFilter
+                ? `No ${categoryFilter.toLowerCase()} products are available yet.`
+                : "No products available yet."}
           </p>
         </div>
       ) : (
@@ -365,7 +445,6 @@ export default function BuyerDashboard() {
   return (
     <div className="dashboard-surface relative isolate min-h-screen">
       <BrandWatermark />
-      <Toaster position="top-right" />
       {/* Header */}
       <header className="sticky top-0 z-30 border-b border-emerald-100/80 bg-[#fffdf8]/90 shadow-sm backdrop-blur-xl">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -401,8 +480,7 @@ export default function BuyerDashboard() {
         {/* Summary Cards */}
         {renderSummaryCards()}
 
-        {/* Featured Products */}
-        {renderFeaturedProducts()}
+        {featuredProducts.length > 0 && renderFeaturedProducts()}
       </main>
 
       {/* Footer */}

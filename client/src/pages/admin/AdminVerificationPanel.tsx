@@ -2,20 +2,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { useQueryClient } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
-import {
-  AlertTriangle,
-  ArrowLeft,
-  CheckCircle,
-  Clock,
-  FileText,
-  Loader2,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  ShoppingBag,
-  User,
-} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import BackIconButton from "@/components/BackIconButton";
+import DashboardStatCard from "@/components/DashboardStatCard";
+import {
+  FileText,
+  RotateCcw,
+  Store,
+  User,
+  Users,
+} from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 
 const rejectionReasons = [
@@ -375,7 +371,6 @@ export default function AdminVerificationPanel() {
       <header className="flex flex-col gap-5 rounded-3xl bg-[#245c3a] p-5 text-white shadow-sm sm:p-7 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-2xl">
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-[#e3f0e2]">
-            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             Restricted admin workspace
           </div>
           <h2
@@ -406,74 +401,52 @@ export default function AdminVerificationPanel() {
             onClick={() => setRefreshVersion(current => current + 1)}
             className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white"
           >
-            <RefreshCw
-              className={`mr-2 h-4 w-4 ${isQueueLoading ? "animate-spin" : ""}`}
-              aria-hidden="true"
-            />
             Refresh queue
           </Button>
         </div>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {[
           {
             label: `${statusFilter[0].toUpperCase()}${statusFilter.slice(1)} submissions`,
             value: total,
             detail: "Submissions match current filters",
             icon: FileText,
-            tone: "text-[#245c3a] bg-[#edf4eb]",
           },
           {
             label: "Buyers on this page",
             value: buyerCount,
             detail: "Current page",
-            icon: User,
-            tone: "text-sky-700 bg-sky-50",
+            icon: Users,
           },
           {
             label: "Sellers on this page",
             value: sellerCount,
             detail: "Current page",
-            icon: ShoppingBag,
-            tone: "text-amber-700 bg-amber-50",
+            icon: Store,
           },
           {
             label: "Resubmitted",
             value: items.filter(item => item.hasPriorRejection).length,
             detail: "Current page",
-            icon: RefreshCw,
-            tone: "text-violet-700 bg-violet-50",
+            icon: RotateCcw,
           },
-        ].map(metric => {
-          const Icon = metric.icon;
-          return (
-            <article
-              key={metric.label}
-              className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm font-medium text-slate-600">
-                    {metric.label}
-                  </p>
-                  <p className="mt-2 text-3xl font-bold tracking-tight text-slate-950">
-                    {isQueueLoading &&
-                    metric.label === `${statusFilter[0].toUpperCase()}${statusFilter.slice(1)} submissions`
-                      ? "—"
-                      : metric.value}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500">{metric.detail}</p>
-                </div>
-                <span
-                  className={`flex h-10 w-10 items-center justify-center rounded-xl ${metric.tone}`}
-                >
-                  <Icon className="h-5 w-5" aria-hidden="true" />
-                </span>
-              </div>
-            </article>
-          );
-        })}
+        ].map(metric => (
+          <DashboardStatCard
+            key={metric.label}
+            title={metric.label}
+            value={
+              isQueueLoading &&
+              metric.label ===
+                `${statusFilter[0].toUpperCase()}${statusFilter.slice(1)} submissions`
+                ? "—"
+                : metric.value
+            }
+            description={metric.detail}
+            icon={metric.icon}
+          />
+        ))}
       </div>
 
       <nav
@@ -544,18 +517,14 @@ export default function AdminVerificationPanel() {
                 {statusFilter[0].toUpperCase() + statusFilter.slice(1)}
               </span>
             </div>
-            <label className="relative block">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                aria-hidden="true"
-              />
+            <label className="block">
               <input
                 type="search"
                 value={searchQuery}
                 onChange={event => setSearchQuery(event.target.value)}
                 placeholder="Search this page"
                 aria-label="Search applicants on this page"
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-[#fbfcf8] pl-9 pr-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-[#245c3a] focus:bg-white focus:ring-2 focus:ring-[#dce9d9]"
+                className="min-h-11 w-full rounded-xl border border-slate-300 bg-[#fbfcf8] px-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-[#245c3a] focus:bg-white focus:ring-2 focus:ring-[#dce9d9]"
               />
             </label>
             <fieldset className="mt-3 space-y-3">
@@ -616,16 +585,12 @@ export default function AdminVerificationPanel() {
           {isQueueLoading ? (
             <div
               role="status"
-              className="flex items-center gap-2 p-5 text-sm text-slate-600"
+              className="p-5 text-sm text-slate-600"
             >
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               Loading {statusFilter} submissions…
             </div>
           ) : filteredItems.length === 0 ? (
             <div className="p-6 text-center">
-              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
-                <Search className="h-5 w-5" aria-hidden="true" />
-              </div>
               <p className="mt-3 text-sm font-semibold text-slate-800">
                 {items.length
                   ? "No applicants match your search"
@@ -638,8 +603,10 @@ export default function AdminVerificationPanel() {
               </p>
             </div>
           ) : (
-            <ul className="max-h-[min(48rem,65vh)] divide-y divide-slate-100 overflow-y-auto">
-              {filteredItems.map(item => (
+            <ul className="max-h-[min(48rem,65vh)] space-y-3 overflow-y-auto p-3">
+              {filteredItems.map(item => {
+                const ApplicantIcon = item.role === "seller" ? Store : User;
+                return (
                 <li key={item._id}>
                   <button
                     type="button"
@@ -648,22 +615,31 @@ export default function AdminVerificationPanel() {
                       setSelectedId(item._id);
                       setMobileQueueOpen(false);
                     }}
-                    className={`w-full p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#245c3a] ${
+                    className={`dashboard-card dashboard-action-card w-full justify-start focus-visible:ring-[#245c3a] ${
                       selectedId === item._id
-                        ? "bg-[#edf4eb]"
-                        : "hover:bg-[#f5f7ef]"
+                        ? "border-emerald-400 bg-gradient-to-br from-emerald-50 to-lime-50 ring-1 ring-emerald-200"
+                        : ""
                     }`}
                   >
-                    <span className="flex items-start justify-between gap-3">
+                    <span className="flex items-start gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 shadow-sm"
+                      >
+                        <ApplicantIcon
+                          aria-hidden="true"
+                          className="dashboard-card-icon h-4 w-4 text-white"
+                        />
+                      </span>
                       <span className="min-w-0">
-                        <span className="block truncate font-semibold text-slate-950">
+                        <span className="block truncate font-semibold text-emerald-950">
                           {item.name}
                         </span>
                         <span className="mt-1 block truncate text-sm text-slate-600">
                           {item.phone}
                         </span>
                       </span>
-                      <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium capitalize text-slate-700">
+                      <span className="ml-auto shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium capitalize text-slate-700">
                         {item.role}
                       </span>
                     </span>
@@ -681,16 +657,14 @@ export default function AdminVerificationPanel() {
                           : "bg-slate-100 text-slate-600"
                       }`}
                     >
-                      {item.hasPriorRejection && (
-                        <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                      )}
                       {item.hasPriorRejection
                         ? "Resubmitted"
                         : "First submission"}
                     </span>
                   </button>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 p-3 text-sm">
@@ -721,19 +695,13 @@ export default function AdminVerificationPanel() {
         <div
           className={`${mobileQueueOpen ? "hidden" : "block"} min-w-0 space-y-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 md:block`}
         >
-          <button
-            type="button"
+          <BackIconButton
+            label="Back to queue"
             onClick={() => setMobileQueueOpen(true)}
-            className="inline-flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm font-medium text-slate-700 hover:bg-[#edf4eb] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245c3a] md:hidden"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Back to queue
-          </button>
+            className="md:hidden"
+          />
           {!selectedId ? (
             <div className="flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-slate-600">
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#e7f0e5] text-[#245c3a]">
-                <ShieldCheck className="h-7 w-7" aria-hidden="true" />
-              </span>
               <p className="mt-4 font-semibold text-slate-900">
                 Ready for review
               </p>
@@ -745,22 +713,14 @@ export default function AdminVerificationPanel() {
           ) : isDetailLoading || !selected || !detail ? (
             <div
               role="status"
-              className="flex min-h-72 items-center justify-center gap-3 text-slate-600"
+              className="flex min-h-72 items-center justify-center text-slate-600"
             >
-              <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />{" "}
               Loading verification…
             </div>
           ) : (
             <>
               <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex min-w-0 items-start gap-3">
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#e7f0e5] text-[#245c3a]">
-                    {selected.role === "seller" ? (
-                      <ShoppingBag className="h-6 w-6" aria-hidden="true" />
-                    ) : (
-                      <User className="h-6 w-6" aria-hidden="true" />
-                    )}
-                  </span>
                   <div className="min-w-0">
                     <h3 className="truncate text-xl font-bold tracking-tight text-slate-950">
                       {selected.name}
@@ -809,27 +769,18 @@ export default function AdminVerificationPanel() {
                 </h4>
                 {detail.idNameConsistent === null ||
                 detail.idNameConsistent === undefined ? (
-                  <p className="mt-2 flex items-start gap-2 text-sm text-amber-900">
-                    <AlertTriangle
-                      className="mt-0.5 h-4 w-4 shrink-0"
-                      aria-hidden="true"
-                    />
+                  <p className="mt-2 text-sm text-amber-900">
                     Unavailable. This check is only a hint and must not be
                     treated as an authenticity decision.
                   </p>
                 ) : (
                   <p
-                    className={`mt-2 flex items-center gap-2 text-sm font-medium ${
+                    className={`mt-2 text-sm font-medium ${
                       detail.idNameConsistent
                         ? "text-[#245c3a]"
                         : "text-amber-900"
                     }`}
                   >
-                    {detail.idNameConsistent ? (
-                      <CheckCircle className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                    )}
                     {detail.idNameConsistent
                       ? "Possible name match"
                       : "Possible name mismatch"}
@@ -857,11 +808,7 @@ export default function AdminVerificationPanel() {
                         <span className="font-semibold text-slate-900">
                           {pageLabel}
                         </span>
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
-                          <ShieldCheck
-                            className="h-3.5 w-3.5"
-                            aria-hidden="true"
-                          />
+                        <span className="text-xs font-medium text-slate-500">
                           Private preview
                         </span>
                       </figcaption>
@@ -928,23 +875,12 @@ export default function AdminVerificationPanel() {
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span
-                            className={`inline-flex items-center gap-1.5 font-semibold ${
+                            className={`font-semibold ${
                               review.status === "verified"
                                 ? "text-[#245c3a]"
                                 : "text-red-800"
                             }`}
                           >
-                            {review.status === "verified" ? (
-                              <CheckCircle
-                                className="h-4 w-4"
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <AlertTriangle
-                                className="h-4 w-4"
-                                aria-hidden="true"
-                              />
-                            )}
                             {review.status === "verified"
                               ? "Approved"
                               : "Rejected"}
@@ -1063,7 +999,6 @@ export default function AdminVerificationPanel() {
                     onClick={() => setApproveConfirmOpen(true)}
                     className="min-h-11 bg-[#245c3a] text-white hover:bg-[#1b482d]"
                   >
-                    <CheckCircle className="mr-2 h-4 w-4" aria-hidden="true" />
                     Approve identity
                   </Button>
                   <Button
@@ -1079,21 +1014,9 @@ export default function AdminVerificationPanel() {
                     className="min-h-11"
                   >
                     {isReviewing ? (
-                      <>
-                        <Loader2
-                          className="mr-2 h-4 w-4 animate-spin"
-                          aria-hidden="true"
-                        />
-                        Saving…
-                      </>
+                      "Saving…"
                     ) : (
-                      <>
-                        <AlertTriangle
-                          className="mr-2 h-4 w-4"
-                          aria-hidden="true"
-                        />
-                        Reject application
-                      </>
+                      "Reject application"
                     )}
                   </Button>
                 </div>
@@ -1112,9 +1035,8 @@ export default function AdminVerificationPanel() {
               {isReviewing && (
                 <p
                   role="status"
-                  className="flex items-center gap-2 text-sm text-slate-600"
+                  className="text-sm text-slate-600"
                 >
-                  <Clock className="h-4 w-4" aria-hidden="true" />
                   Saving your decision…
                 </p>
               )}
@@ -1172,9 +1094,6 @@ export default function AdminVerificationPanel() {
               aria-describedby="reject-confirm-description"
               className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl"
             >
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-red-700">
-                <AlertTriangle className="h-6 w-6" aria-hidden="true" />
-              </span>
               <h2
                 id="reject-confirm-title"
                 className="mt-4 text-xl font-bold text-slate-950"
@@ -1210,13 +1129,7 @@ export default function AdminVerificationPanel() {
                   className="bg-red-700 text-white hover:bg-red-800"
                 >
                   {isReviewing ? (
-                    <>
-                      <Loader2
-                        className="mr-2 h-4 w-4 animate-spin"
-                        aria-hidden="true"
-                      />
-                      Saving…
-                    </>
+                  "Saving…"
                   ) : (
                     "Confirm rejection"
                   )}
@@ -1244,9 +1157,6 @@ export default function AdminVerificationPanel() {
               aria-describedby="approve-confirm-description"
               className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl"
             >
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e7f0e5] text-[#245c3a]">
-                <CheckCircle className="h-6 w-6" aria-hidden="true" />
-              </span>
               <h2
                 id="approve-confirm-title"
                 className="mt-4 text-xl font-bold text-slate-950"
@@ -1282,13 +1192,7 @@ export default function AdminVerificationPanel() {
                   className="bg-[#245c3a] text-white hover:bg-[#1b482d]"
                 >
                   {isReviewing ? (
-                    <>
-                      <Loader2
-                        className="mr-2 h-4 w-4 animate-spin"
-                        aria-hidden="true"
-                      />
-                      Saving…
-                    </>
+                    "Saving…"
                   ) : (
                     "Confirm approval"
                   )}

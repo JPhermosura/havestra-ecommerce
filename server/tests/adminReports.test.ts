@@ -82,4 +82,33 @@ describe("admin reports date filters", () => {
       },
     });
   });
+
+  it("counts each seller's delivered order once even when it contains multiple items", async () => {
+    const aggregate = vi.spyOn(OrderModel, "aggregate").mockResolvedValue([]);
+
+    const response = await request(createApp())
+      .get("/api/admin/reports/by-seller")
+      .set(authHeader());
+
+    expect(response.status).toBe(200);
+    expect(aggregate.mock.calls[0][0]).toEqual([
+      { $unwind: "$items" },
+      { $match: { status: "Delivered" } },
+      {
+        $group: {
+          _id: { sellerId: "$items.sellerId", orderId: "$_id" },
+          sales: { $sum: "$items.totalPrice" },
+        },
+      },
+      {
+        $group: {
+          _id: "$_id.sellerId",
+          sales: { $sum: "$sales" },
+          orders: { $sum: 1 },
+        },
+      },
+      { $sort: { sales: -1 } },
+      { $limit: 20 },
+    ]);
+  });
 });

@@ -3,7 +3,13 @@ import type { NextFunction, Response } from "express";
 import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
 import { requireRole, requireVerifiedSeller, type AuthRequest } from "../middleware/auth.js";
-import { checkNameConsistency, maxIdFileBytes, validateAndNormalizeIdImage } from "../services/idDocuments.js";
+import {
+  checkNameConsistency,
+  maxIdFileBytes,
+  readPrivateIdImage,
+  recognizeIdText,
+  validateAndNormalizeIdImage,
+} from "../services/idDocuments.js";
 import { verifySumsubWebhookDigest } from "../services/sumsubVerification.js";
 import {
   canResubmitIdDocuments,
@@ -13,6 +19,14 @@ import {
 } from "../services/verificationPolicy.js";
 
 describe("ID image validation", () => {
+  it("returns an unavailable-document error when a local private file is missing", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    await expect(
+      readPrivateIdImage("123e4567-e89b-42d3-a456-426614174000.jpg")
+    ).rejects.toThrow("ID document is unavailable.");
+    vi.unstubAllEnvs();
+  });
+
   it("decodes and normalizes supported image bytes", async () => {
     const png = await sharp({
       create: { width: 800, height: 500, channels: 3, background: "white" },
@@ -53,6 +67,8 @@ describe("ID image validation", () => {
       '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="500"><rect width="100%" height="100%" fill="white"/><text x="50" y="270" font-family="Arial" font-size="120" fill="black">Maria Santos</text></svg>'
     );
     const image = await sharp(svg).jpeg().toBuffer();
+    const recognizedText = await recognizeIdText([image, image]);
+    expect(recognizedText).toContain("Maria Santos");
     await expect(checkNameConsistency([image, image], "Maria Santos")).resolves.toBe(true);
   }, 120_000);
 });

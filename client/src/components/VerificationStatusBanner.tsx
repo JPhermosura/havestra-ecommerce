@@ -34,6 +34,7 @@ export default function VerificationStatusBanner({
   heading = "Identity verification",
   onRetry,
   onViewStatus,
+  hideIcon = false,
 }: {
   status: VerificationStatus;
   latestReasonCode?: RejectionReasonCode | null;
@@ -44,6 +45,7 @@ export default function VerificationStatusBanner({
   heading?: string;
   onRetry?: () => void;
   onViewStatus?: () => void;
+  hideIcon?: boolean;
 }) {
   const isApproved = status === "verified";
   const isRejected = status === "rejected";
@@ -75,12 +77,6 @@ export default function VerificationStatusBanner({
     : isRejected
       ? "border-amber-200 bg-amber-50"
       : "border-[#d7e4d7] bg-white";
-  const iconTone = isApproved
-    ? "bg-[#dcebdd] text-[#245c3a]"
-    : isRejected
-      ? "bg-amber-100 text-amber-800"
-      : "bg-[#edf4eb] text-[#245c3a]";
-
   const message = isApproved
     ? "Your identity has been verified. Your seller account can continue using its approved features."
     : isRejected
@@ -107,11 +103,19 @@ export default function VerificationStatusBanner({
     >
       <div className="flex flex-col gap-5">
         <div className="flex items-start gap-4">
-          <span
-            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${iconTone}`}
-          >
-            <Icon className="h-6 w-6" aria-hidden="true" />
-          </span>
+          {!hideIcon && (
+            <span
+              className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+                isApproved
+                  ? "bg-[#dcebdd] text-[#245c3a]"
+                  : isRejected
+                    ? "bg-amber-100 text-amber-800"
+                    : "bg-[#edf4eb] text-[#245c3a]"
+              }`}
+            >
+              <Icon className="h-6 w-6" aria-hidden="true" />
+            </span>
+          )}
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-bold text-slate-950">{heading}</h2>

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
+import { getRoleDashboardDestination } from "@/contexts/authSession";
 
 export default function RoleBasedRedirect() {
   const { user, isLoading } = useAuth();
@@ -8,17 +9,7 @@ export default function RoleBasedRedirect() {
 
   useEffect(() => {
     if (!isLoading && user) {
-      const role = String(user.role ?? "buyer")
-        .trim()
-        .toLowerCase();
-      console.debug(
-        "[RoleBasedRedirect] userRole:",
-        role,
-        "userContact:",
-        user.phone || user.email
-      );
-      // Redirect users to their role-specific dashboard
-      const destination = role === "seller" ? "/seller/dashboard" : role === "admin" ? "/admin" : "/buyer";
+      const destination = getRoleDashboardDestination(user.role);
       navigate(destination, { replace: true });
     }
   }, [user, isLoading, navigate]);

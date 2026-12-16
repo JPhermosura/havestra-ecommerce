@@ -82,7 +82,7 @@ export default function Home() {
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
-                href={isAuthenticated ? "/products" : "/login"}
+                href={isAuthenticated ? "/buyer" : "/login"}
                 className="group inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#fffdf5] px-7 py-3.5 font-semibold text-emerald-900 shadow-lg shadow-emerald-950/25 transition duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-200"
               >
                 Explore Products
@@ -168,7 +168,7 @@ export default function Home() {
               </p>
             </div>
             <Link
-              href={isAuthenticated ? "/products" : "/login"}
+              href={isAuthenticated ? "/buyer" : "/login"}
               className="inline-flex items-center gap-2 font-semibold text-emerald-700 transition-colors hover:text-emerald-900"
             >
               View all products <ChevronRight size={18} />
@@ -185,7 +185,11 @@ export default function Home() {
               return (
                 <Link
                   key={category}
-                  href={`/products?category=${encodeURIComponent(category)}`}
+                  href={
+                    isAuthenticated
+                      ? `/buyer?category=${encodeURIComponent(category)}`
+                      : `/login?category=${encodeURIComponent(category)}`
+                  }
                   className={`interactive-card group relative flex min-h-44 items-center justify-between overflow-hidden rounded-[2rem] border border-emerald-100 bg-gradient-to-br ${details.tint} p-4 pt-14 sm:min-h-56 sm:p-8`}
                 >
                   <div className="relative z-10 min-w-0">

@@ -112,8 +112,14 @@ router.get(
         { $match: { status: "Delivered", ...dateFilter.filter } },
         {
           $group: {
-            _id: "$items.sellerId",
+            _id: { sellerId: "$items.sellerId", orderId: "$_id" },
             sales: { $sum: "$items.totalPrice" },
+          },
+        },
+        {
+          $group: {
+            _id: "$_id.sellerId",
+            sales: { $sum: "$sales" },
             orders: { $sum: 1 },
           },
         },

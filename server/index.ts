@@ -13,6 +13,7 @@ import dashboardRoutes from "./routes/dashboard.js";
 import reviewRoutes from "./routes/reviews.js";
 import adminRoutes from "./routes/admin.js";
 import adminUsersRoutes from "./routes/admin-users.js";
+import adminRegistrationsRoutes from "./routes/admin-registrations.js";
 import adminApprovalsRoutes from "./routes/admin-approvals.js";
 import adminVerificationsRoutes from "./routes/admin-verifications.js";
 import adminProductsRoutes from "./routes/admin-products.js";
@@ -20,6 +21,7 @@ import adminOrdersRoutes from "./routes/admin-orders.js";
 import adminDeliveriesRoutes from "./routes/admin-deliveries.js";
 import adminReportsRoutes from "./routes/admin-reports.js";
 import adminComplaintsRoutes from "./routes/admin-complaints.js";
+import adminHarvestRoutes from "./routes/admin-harvest.js";
 import idVerificationRoutes from "./routes/id-verification.js";
 import reservationRoutes from "./routes/reservations.js";
 import {
@@ -60,6 +62,7 @@ app.use("/api", dashboardRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/reservations", reservationRoutes);
 app.use("/api/admin/users", adminUsersRoutes);
+app.use("/api/admin/registrations", adminRegistrationsRoutes);
 app.use("/api/admin/approvals", adminApprovalsRoutes);
 app.use("/api/admin/verifications", adminVerificationsRoutes);
 app.use("/api/admin/products", adminProductsRoutes);
@@ -67,6 +70,7 @@ app.use("/api/admin/orders", adminOrdersRoutes);
 app.use("/api/admin/deliveries", adminDeliveriesRoutes);
 app.use("/api/admin/reports", adminReportsRoutes);
 app.use("/api/admin/complaints", adminComplaintsRoutes);
+app.use("/api/admin/harvest", adminHarvestRoutes);
 
 app.use("/api", apiFallback);
 

@@ -11,6 +11,7 @@ import { toast } from "sonner";
 export default function Profile() {
   const { user, isAuthenticated, logout, updateProfile } = useAuth();
   const [, navigate] = useLocation();
+  const hideIcons = user?.role === "seller" || user?.role === "admin";
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
@@ -147,7 +148,7 @@ export default function Profile() {
                 <div className="w-28 h-28 bg-emerald-500 rounded-full flex items-center justify-center text-white text-4xl font-bold mx-auto mb-4">
                   {user?.name?.charAt(0).toUpperCase() || "B"}
                 </div>
-                <h2 className="text-xl font-semibold text-slate-900 text-center">
+                <h2 className="text-xl font-semibold text-slate-900 text-center break-words">
                   {user?.name || "Buyer"}
                 </h2>
                 <p className="text-sm text-slate-500 text-center">
@@ -169,19 +170,19 @@ export default function Profile() {
                 </div>
 
                 <div className="mt-6 space-y-3 text-slate-700">
-                  <div className="flex items-center gap-3">
-                    <Mail className="h-4 w-4 text-emerald-600" />
+                  <div className={`flex items-center ${hideIcons ? "" : "gap-3"}`}>
+                    {!hideIcons && <Mail className="h-4 w-4 text-emerald-600" />}
                     <span className="text-sm">{user?.email || "Not set"}</span>
                   </div>
                   {user?.phone && (
-                    <div className="flex items-center gap-3">
-                      <Phone className="h-4 w-4 text-emerald-600" />
+                    <div className={`flex items-center ${hideIcons ? "" : "gap-3"}`}>
+                      {!hideIcons && <Phone className="h-4 w-4 text-emerald-600" />}
                       <span className="text-sm">{user.phone}</span>
                     </div>
                   )}
                   {user?.address && (
-                    <div className="flex items-center gap-3">
-                      <MapPin className="h-4 w-4 text-emerald-600" />
+                    <div className={`flex items-center ${hideIcons ? "" : "gap-3"}`}>
+                      {!hideIcons && <MapPin className="h-4 w-4 text-emerald-600" />}
                       <span className="text-sm truncate">{user.address}</span>
                     </div>
                   )}
@@ -191,7 +192,7 @@ export default function Profile() {
                   onClick={handleLogout}
                   className="w-full bg-red-50 text-red-600 hover:bg-red-100 font-medium py-2 rounded-2xl mt-6"
                 >
-                  <LogOut className="h-4 w-4 mr-2" />
+                  {!hideIcons && <LogOut className="h-4 w-4 mr-2" />}
                   Logout
                 </Button>
               </div>
@@ -214,7 +215,7 @@ export default function Profile() {
                       onClick={() => setIsEditing(true)}
                       className="bg-emerald-600 hover:bg-emerald-700 text-white"
                     >
-                      <Edit className="h-4 w-4 mr-2" />
+                      {!hideIcons && <Edit className="h-4 w-4 mr-2" />}
                       Edit Profile
                     </Button>
                   )}
@@ -451,7 +452,7 @@ export default function Profile() {
                   onClick={() => setIsChangingPassword(true)}
                   className="bg-slate-100 text-slate-900 hover:bg-slate-200"
                 >
-                  <Lock className="h-4 w-4 mr-2" />
+                  {!hideIcons && <Lock className="h-4 w-4 mr-2" />}
                   Change Password
                 </Button>
               </div>

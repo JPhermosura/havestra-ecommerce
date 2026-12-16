@@ -137,7 +137,19 @@ export async function readPrivateIdImage(key: string): Promise<Buffer> {
     throw new IdImageValidationError("ID document is unavailable.");
   }
   assertPrivateStoragePath();
-  return readFile(path.join(privateDirectory, key));
+  try {
+    return await readFile(path.join(privateDirectory, key));
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "ENOENT"
+    ) {
+      throw new IdImageValidationError("ID document is unavailable.");
+    }
+    throw error;
+  }
 }
 
 export async function deletePrivateIdImage(key?: string) {
@@ -217,15 +229,30 @@ export async function checkNameConsistency(
   applicantName: string
 ): Promise<boolean | null> {
   try {
-    const worker = await getOcrWorker();
-    const results = await Promise.all(images.map(image => worker.recognize(image)));
-    const recognizedText = normalizeName(results.map(result => result.data.text).join(" "));
+    const recognizedText = await recognizeIdText(images);
+    if (!recognizedText) return null;
+    const normalizedText = normalizeName(recognizedText);
     const nameTokens = normalizeName(applicantName)
       .split(" ")
       .filter(token => token.length > 1);
 
-    if (recognizedText.length < 8 || nameTokens.length === 0) return null;
-    return nameTokens.every(token => recognizedText.includes(token));
+    if (normalizedText.length < 8 || nameTokens.length === 0) return null;
+    return nameTokens.every(token => normalizedText.includes(token));
+  } catch {
+    return null;
+  }
+}
+
+export async function recognizeIdText(images: [Buffer, ...Buffer[]]) {
+  try {
+    const worker = await getOcrWorker();
+    const results = await Promise.all(images.map(image => worker.recognize(image)));
+    const recognizedText = results
+      .map(result => result.data.text.trim())
+      .filter(Boolean)
+      .join("\n")
+      .slice(0, 10_000);
+    return recognizedText || null;
   } catch {
     return null;
   }

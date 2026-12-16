@@ -70,6 +70,24 @@ function sanitizeUser(user: any) {
 }
 
 const router = Router();
+const loginIpRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  message: { error: "Too many login attempts from this network. Please try again later." },
+});
+const loginPhoneRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  keyGenerator: req => `phone:${String(req.body?.phone ?? "").trim()}`,
+  skip: req => !/^09\d{9}$/.test(String(req.body?.phone ?? "").trim()),
+  message: { error: "Too many login attempts for this account. Please try again later." },
+});
 const identityRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
@@ -179,7 +197,7 @@ async function normalizeIdDocuments(req: Request, idType?: string) {
   return { frontBuffer, backBuffer };
 }
 
-router.post("/login", async (req, res) => {
+router.post("/login", loginIpRateLimit, loginPhoneRateLimit, async (req, res) => {
   try {
     const { phone, password } = req.body;
     if (!phone || !password) {

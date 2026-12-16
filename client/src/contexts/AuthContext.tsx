@@ -9,6 +9,9 @@ import axios from "axios";
 import {
   AUTH_TOKEN_KEY,
   AUTH_USER_KEY,
+  LEGACY_AUTH_TOKEN_KEYS,
+  LEGACY_AUTH_USER_KEYS,
+  clearLegacyAuthSession,
   normalizeRole,
   persistAuthSession,
 } from "./authSession";
@@ -30,9 +33,20 @@ export interface User {
   farmLocation?: string;
   idType?: string;
   isIdVerified?: boolean;
-  idVerificationStatus?: "not_submitted" | "pending" | "verified" | "pending_review" | "rejected";
+  idVerificationStatus?:
+    | "not_submitted"
+    | "pending"
+    | "verified"
+    | "pending_review"
+    | "rejected";
   idNameConsistent?: boolean | null;
-  latestReasonCode?: "blurry_image" | "name_mismatch" | "expired_document" | "unsupported_document" | "other" | null;
+  latestReasonCode?:
+    | "blurry_image"
+    | "name_mismatch"
+    | "expired_document"
+    | "unsupported_document"
+    | "other"
+    | null;
   latestReasonNote?: string | null;
   farmType?: string; // e.g., "Rice Farm", "Vegetable Farm", "Mixed Crops"
   certifications?: string[]; // e.g., ["Organic", "GAP Certified"]
@@ -99,7 +113,8 @@ function normalizeUser(userData: any): User {
     farmLocation: userData.farmLocation,
     idType: userData.idType,
     isIdVerified: userData.isIdVerified,
-    idVerificationStatus: userData.idVerificationStatus ||
+    idVerificationStatus:
+      userData.idVerificationStatus ||
       (userData.isIdVerified ? "verified" : "not_submitted"),
     idNameConsistent: userData.idNameConsistent ?? null,
     latestReasonCode: userData.latestReasonCode ?? null,
@@ -128,31 +143,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const authErrorHandled = useRef(false);
 
-  // Load user from localStorage on mount and validate the token
+  // Keep auth state in per-tab storage so role sessions do not overwrite each other.
   useEffect(() => {
     (async () => {
-      for (const userKey of [AUTH_USER_KEY, "ecommerce_user"]) {
-        const storedProfile = localStorage.getItem(userKey);
+      for (const userKey of [AUTH_USER_KEY, ...LEGACY_AUTH_USER_KEYS]) {
+        const storedProfile = sessionStorage.getItem(userKey);
         if (!storedProfile) continue;
         try {
           const parsedProfile = JSON.parse(storedProfile);
           if (parsedProfile && typeof parsedProfile === "object") {
             delete parsedProfile.idFrontImage;
             delete parsedProfile.idBackImage;
-            localStorage.setItem(userKey, JSON.stringify(parsedProfile));
+            sessionStorage.setItem(userKey, JSON.stringify(parsedProfile));
           }
         } catch {
           console.warn("[Auth] Ignored malformed cached profile");
         }
       }
 
-      const savedToken =
-        localStorage.getItem(AUTH_TOKEN_KEY) ||
-        localStorage.getItem("ecommerce_token") ||
-        localStorage.getItem("auth_token");
+      let savedToken =
+        sessionStorage.getItem(AUTH_TOKEN_KEY) ||
+        LEGACY_AUTH_TOKEN_KEYS.map(key => sessionStorage.getItem(key)).find(
+          Boolean
+        ) ||
+        null;
+      if (!savedToken) {
+        savedToken =
+          localStorage.getItem(AUTH_TOKEN_KEY) ||
+          LEGACY_AUTH_TOKEN_KEYS.map(key => localStorage.getItem(key)).find(
+            Boolean
+          ) ||
+          null;
+        if (savedToken) sessionStorage.setItem(AUTH_TOKEN_KEY, savedToken);
+      }
       const savedUserJson =
-        localStorage.getItem(AUTH_USER_KEY) ||
-        localStorage.getItem("ecommerce_user");
+        sessionStorage.getItem(AUTH_USER_KEY) ||
+        LEGACY_AUTH_USER_KEYS.map(key => sessionStorage.getItem(key)).find(
+          Boolean
+        );
+      clearLegacyAuthSession();
 
       console.debug("[Auth] Initializing auth from storage", {
         savedToken: !!savedToken,
@@ -173,7 +202,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         setUser(profileUser);
         setIsAuthenticated(true);
-        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(profileUser));
+        sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(profileUser));
       } catch (err) {
         const e: any = err;
         const responseStatus = e?.response?.status;
@@ -187,8 +216,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(null);
           setIsAuthenticated(false);
           setAxiosAuthToken(null);
-          localStorage.removeItem(AUTH_TOKEN_KEY);
-          localStorage.removeItem(AUTH_USER_KEY);
+          sessionStorage.removeItem(AUTH_TOKEN_KEY);
+          sessionStorage.removeItem(AUTH_USER_KEY);
           console.debug(
             "[Auth] Cleared invalid auth storage after failed profile validation"
           );
@@ -242,7 +271,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (axios.isAxiosError(error)) {
         if (error.response?.data?.error) {
           errorMessage = String(error.response.data.error);
-        } else if (error.code === "ECONNREFUSED" || error.message.includes("Network Error")) {
+        } else if (
+          error.code === "ECONNREFUSED" ||
+          error.message.includes("Network Error")
+        ) {
           errorMessage =
             "Unable to reach the authentication server. Make sure the backend is running on port 5000.";
         } else if (error.response?.status) {
@@ -278,7 +310,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       const proof = response.data?.registrationProof;
       if (typeof proof !== "string" || proof.length === 0) {
-        throw new Error("Verification response did not include registration proof.");
+        throw new Error(
+          "Verification response did not include registration proof."
+        );
       }
       return proof;
     } catch (error: any) {
@@ -295,7 +329,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await axios.post("/api/auth/password-reset/otp/request", { phone });
     } catch (error: any) {
       throw new Error(
-        error.response?.data?.error || "Could not request a password reset code."
+        error.response?.data?.error ||
+          "Could not request a password reset code."
       );
     }
   };
@@ -386,7 +421,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       formData.append("role", role || "buyer");
       if (email?.trim()) formData.append("email", email.trim());
       if (farmName?.trim()) formData.append("farmName", farmName.trim());
-      if (farmLocation?.trim()) formData.append("farmLocation", farmLocation.trim());
+      if (farmLocation?.trim())
+        formData.append("farmLocation", farmLocation.trim());
       if (hasCompleteIdSubmission && idFrontImage && idType) {
         formData.append("idType", idType.trim());
         formData.append("idConsent", "true");
@@ -396,7 +432,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const response = await axios.post("/api/auth/register", formData, {
         onUploadProgress: event => {
-          if (event.total) onUploadProgress?.(Math.round((event.loaded / event.total) * 100));
+          if (event.total)
+            onUploadProgress?.(Math.round((event.loaded / event.total) * 100));
         },
       });
       const responseToken = response.data?.token;
@@ -415,11 +452,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setToken(null);
     setIsAuthenticated(false);
     authErrorHandled.current = false;
-    localStorage.removeItem(AUTH_USER_KEY);
-    localStorage.removeItem(AUTH_TOKEN_KEY);
-    localStorage.removeItem("ecommerce_user");
-    localStorage.removeItem("ecommerce_token");
-    localStorage.removeItem("auth_token");
+    sessionStorage.removeItem(AUTH_USER_KEY);
+    sessionStorage.removeItem(AUTH_TOKEN_KEY);
+    for (const key of LEGACY_AUTH_USER_KEYS) sessionStorage.removeItem(key);
+    for (const key of LEGACY_AUTH_TOKEN_KEYS) sessionStorage.removeItem(key);
+    clearLegacyAuthSession();
     setAxiosAuthToken(null);
     console.debug("[Auth] User logged out and storage cleared");
   };
@@ -447,11 +484,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           ) {
             if (!authErrorHandled.current) {
               authErrorHandled.current = true;
-              console.warn("[Auth] Received an authorization error", { status, url });
+              console.warn("[Auth] Received an authorization error", {
+                status,
+                url,
+              });
               logout();
             }
           } else {
-            console.warn("[Auth] A non-auth endpoint denied access", { status, url });
+            console.warn("[Auth] A non-auth endpoint denied access", {
+              status,
+              url,
+            });
           }
         }
         // Log non-auth errors as well for tracing
@@ -468,7 +511,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (user) {
       const updatedUser = { ...user, ...profile };
       setUser(updatedUser);
-      localStorage.setItem(AUTH_USER_KEY, JSON.stringify(updatedUser));
+      sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(updatedUser));
     }
   };
 

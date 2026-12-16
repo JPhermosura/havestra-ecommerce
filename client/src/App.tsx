@@ -5,13 +5,16 @@ import { Route, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { CartProvider } from "./contexts/CartContext";
-import { WishlistProvider } from "./contexts/WishlistContext";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import ProtectedRoute from "./components/ProtectedRoute";
 import BuyerLayout from "@/components/BuyerLayout";
-import BuyerBottomNavigation from "@/components/BuyerBottomNavigation";
+import BuyerBottomNavigation, {
+  BuyerDesktopNavigation,
+} from "@/components/BuyerBottomNavigation";
+import RoleBottomNavigation from "@/components/RoleBottomNavigation";
+import RoleBasedRedirect from "@/components/RoleBasedRedirect";
 
 const NotFound = lazy(() => import("@/pages/NotFound"));
 const Home = lazy(() => import("@/pages/Home"));
@@ -19,7 +22,6 @@ const Products = lazy(() => import("@/pages/Products"));
 const ProductDetail = lazy(() => import("@/pages/ProductDetail"));
 const Cart = lazy(() => import("@/pages/Cart"));
 const Checkout = lazy(() => import("@/pages/Checkout"));
-const Wishlist = lazy(() => import("@/pages/Wishlist"));
 const Login = lazy(() => import("@/pages/Login"));
 const PasswordReset = lazy(() => import("@/pages/PasswordReset"));
 const Register = lazy(() => import("@/pages/Register"));
@@ -36,9 +38,12 @@ const DeliveryTracking = lazy(() => import("@/pages/buyer/DeliveryTracking"));
 const NotificationsPage = lazy(() => import("@/pages/buyer/NotificationsPage"));
 const AdminDashboard = lazy(() => import("@/pages/admin/AdminDashboard"));
 const AdminSection = lazy(() => import("@/pages/admin/AdminSection"));
+const AdminRegistrations = lazy(
+  () => import("@/pages/admin/Registrations")
+);
 const ReservationHistory = lazy(() => import("@/pages/ReservationHistory"));
 
-function LayoutWrapper({ children }: { children: React.ReactNode }) {
+export function LayoutWrapper({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const [location] = useLocation();
 
@@ -48,32 +53,53 @@ function LayoutWrapper({ children }: { children: React.ReactNode }) {
 
   // Modern dashboards have their own layouts
   if (location.startsWith("/buyer")) {
+    if (user?.role !== "buyer") return <>{children}</>;
     return (
       <div className="min-h-dvh w-full bg-[#F7F9F5]">
+        <BuyerDesktopNavigation />
         {children}
         <BuyerBottomNavigation />
       </div>
     );
   }
   if (location.startsWith("/seller")) {
-    return <>{children}</>;
+    if (user?.role !== "seller") return <>{children}</>;
+    return (
+      <div className="role-iconless min-h-dvh pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+        {children}
+        <RoleBottomNavigation role="seller" />
+      </div>
+    );
   }
   if (location.startsWith("/admin")) {
-    return <>{children}</>;
+    if (user?.role !== "admin") return <>{children}</>;
+    return (
+      <div className="role-iconless min-h-dvh pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0">
+        {children}
+        <RoleBottomNavigation role="admin" />
+      </div>
+    );
   }
 
+  const hasSellerNavigation = user?.role === "seller";
+  const hasAdminNavigation = user?.role === "admin";
   return (
     <div
       className={`flex min-h-dvh w-full flex-col ${
         user?.role === "buyer"
           ? "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0"
-          : ""
+          : hasSellerNavigation || hasAdminNavigation
+              ? "role-iconless pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-0"
+            : ""
       }`}
     >
       <Navbar />
+      {user?.role === "buyer" && <BuyerDesktopNavigation />}
       <main className="min-w-0 flex-1">{children}</main>
       <Footer />
       {user?.role === "buyer" && <BuyerBottomNavigation />}
+      {hasSellerNavigation && <RoleBottomNavigation role="seller" />}
+      {hasAdminNavigation && <RoleBottomNavigation role="admin" />}
     </div>
   );
 }
@@ -116,7 +142,7 @@ function Router() {
                     </div>
                   );
                 }
-                // Show home page for everyone (logged in or not)
+                if (user) return <RoleBasedRedirect />;
                 return <Home />;
               }}
             />
@@ -126,7 +152,11 @@ function Router() {
               path={"/products"}
               component={() => (
                 <ProtectedRoute>
-                  <Products />
+                  {user?.role === "buyer" ? (
+                    <RoleBasedRedirect />
+                  ) : (
+                    <Products />
+                  )}
                 </ProtectedRoute>
               )}
             />
@@ -151,14 +181,6 @@ function Router() {
               component={() => (
                 <ProtectedRoute>
                   <Checkout />
-                </ProtectedRoute>
-              )}
-            />
-            <Route
-              path={"/wishlist"}
-              component={() => (
-                <ProtectedRoute>
-                  <Wishlist />
                 </ProtectedRoute>
               )}
             />
@@ -345,6 +367,14 @@ function Router() {
               )}
             />
             <Route
+              path={"/admin/registrations"}
+              component={() => (
+                <ProtectedRoute requiredRole="admin">
+                  <AdminRegistrations />
+                </ProtectedRoute>
+              )}
+            />
+            <Route
               path={"/admin/:rest*"}
               component={() => (
                 <ProtectedRoute requiredRole="admin">
@@ -388,12 +418,10 @@ function App() {
       <ThemeProvider defaultTheme="light" switchable>
         <AuthProvider>
           <CartProvider>
-            <WishlistProvider>
-              <TooltipProvider>
-                <Toaster />
-                <Router />
-              </TooltipProvider>
-            </WishlistProvider>
+            <TooltipProvider>
+              <Toaster />
+              <Router />
+            </TooltipProvider>
           </CartProvider>
         </AuthProvider>
       </ThemeProvider>

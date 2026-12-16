@@ -25,6 +25,37 @@ function authHeader() {
 afterEach(() => vi.restoreAllMocks());
 
 describe("legacy admin ID approvals", () => {
+  it("treats Seller search input as literal text and validates pagination", async () => {
+    vi.spyOn(UserModel, "findById").mockReturnValue({
+      select: vi.fn().mockResolvedValue({ _id: reviewerId, role: "admin" }),
+    } as never);
+    vi.spyOn(UserModel, "countDocuments").mockResolvedValue(0 as never);
+    const query = {
+      sort: vi.fn().mockResolvedValue([]),
+      skip: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      select: vi.fn().mockReturnThis(),
+    };
+    const findSpy = vi.spyOn(UserModel, "find").mockReturnValue(query as never);
+
+    const response = await request(createApp())
+      .get("/api/admin/approvals/sellers?search=farm%2E%2A")
+      .set(authHeader());
+
+    expect(response.status).toBe(200);
+    expect(findSpy.mock.calls[0][0]).toMatchObject({
+      $or: expect.arrayContaining([
+        { farmName: { $regex: "farm\\.\\*", $options: "i" } },
+      ]),
+    });
+
+    const invalidResponse = await request(createApp())
+      .get("/api/admin/approvals/sellers?page=0")
+      .set(authHeader());
+
+    expect(invalidResponse.status).toBe(400);
+  });
+
   it("includes single-page passports in the pending review queue", async () => {
     vi.spyOn(UserModel, "findById").mockReturnValue({
       select: vi.fn().mockResolvedValue({ _id: reviewerId, role: "admin" }),

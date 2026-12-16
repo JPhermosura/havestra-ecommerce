@@ -9,6 +9,7 @@ import {
   normalizeFulfillmentStatus,
   type FulfillmentStatus,
 } from "../utils/orderFulfillment.js";
+import { escapeRegex } from "../utils/escapeRegex.js";
 
 const router = express.Router();
 const orderStatuses = new Set([
@@ -77,15 +78,16 @@ router.get("/", requireAuth, requireRole("admin"), async (req, res) => {
   try {
     const page = Number(req.query.page || 1);
     const limit = Number(req.query.limit || 20);
-    const search = (req.query.search as string) || "";
+    const search = String(req.query.search || "").trim();
     const status = (req.query.status as string) || "";
 
     const filter: any = {};
     if (search) {
+      const safeSearch = escapeRegex(search);
       filter.$or = [
-        { orderId: { $regex: search, $options: "i" } },
-        { buyerPhone: { $regex: search, $options: "i" } },
-        { buyerName: { $regex: search, $options: "i" } },
+        { orderId: { $regex: safeSearch, $options: "i" } },
+        { buyerPhone: { $regex: safeSearch, $options: "i" } },
+        { buyerName: { $regex: safeSearch, $options: "i" } },
       ];
     }
     if (status) filter.status = status;

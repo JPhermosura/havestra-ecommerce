@@ -6,6 +6,10 @@ import ProductCard from "@/components/ProductCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  parseProductListQuery,
+  type ProductSortOption,
+} from "@/lib/productListQuery";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -19,38 +23,33 @@ interface ProductsProps {
 
 export default function Products({ basePath = "/products" }: ProductsProps) {
   const [location, navigate] = useLocation();
+  const initialQuery = parseProductListQuery(
+    typeof window === "undefined" ? "" : window.location.search
+  );
 
   // Use a state for query params to ensure re-renders when they change
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchInput, setSearchInput] = useState("");
-  const [category, setCategory] = useState("all");
+  const [searchQuery, setSearchQuery] = useState(initialQuery.search);
+  const [searchInput, setSearchInput] = useState(initialQuery.search);
+  const [category, setCategory] = useState(initialQuery.category);
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [locationFilter, setLocationFilter] = useState("all");
   const [availability, setAvailability] = useState("all");
   const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const [sortBy, setSortBy] = useState<ProductSortOption>(initialQuery.sortBy);
 
   useEffect(() => {
-    const queryString = location.includes("?") ? location.split("?")[1] : "";
-    const params = new URLSearchParams(queryString);
-    const q = params.get("search") || "";
-    const cat = params.get("category") || "all";
-    const sort = params.get("sortBy") || "newest";
-    setSearchQuery(q);
-    setSearchInput(q);
-    setCategory(cat);
-    setSortBy(
-      ["price-low", "price-high", "rating", "newest"].includes(sort)
-        ? (sort as typeof sortBy)
-        : "newest"
+    const query = parseProductListQuery(
+      typeof window === "undefined" ? "" : window.location.search
     );
+    setSearchQuery(query.search);
+    setSearchInput(query.search);
+    setCategory(query.category);
+    setSortBy(query.sortBy);
   }, [location]);
 
   const [products, setProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [sortBy, setSortBy] = useState<
-    "price-low" | "price-high" | "rating" | "newest"
-  >("newest");
   const [currentPage, setCurrentPage] = useState(1);
 
   const itemsPerPage = 12;
@@ -143,6 +142,7 @@ export default function Products({ basePath = "/products" }: ProductsProps) {
                   } else {
                     params.delete("search");
                   }
+                  setSearchQuery(query);
                   const newSearch = params.toString();
                   navigate(newSearch ? `${basePath}?${newSearch}` : basePath);
                 }}
@@ -164,6 +164,7 @@ export default function Products({ basePath = "/products" }: ProductsProps) {
                     type="button"
                     onClick={() => {
                       setSearchInput("");
+                      setSearchQuery("");
                       const params = new URLSearchParams(
                         window.location.search
                       );
@@ -404,6 +405,8 @@ export default function Products({ basePath = "/products" }: ProductsProps) {
               <p className="text-gray-600 mb-4">No products found</p>
               <Button
                 onClick={() => {
+                setSearchInput("");
+                setSearchQuery("");
                   const targetPath =
                     category === "all"
                       ? basePath

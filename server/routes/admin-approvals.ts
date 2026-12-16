@@ -1,6 +1,7 @@
 import express from "express";
 import { UserModel } from "../models/User.js";
 import { requireAuth, requireRole, type AuthRequest } from "../middleware/auth.js";
+import { escapeRegex } from "../utils/escapeRegex.js";
 import { sanitizeComplianceNotes } from "../utils/sanitizeComplianceNotes.js";
 import {
   IdImageValidationError,
@@ -14,16 +15,31 @@ const router = express.Router();
 // List pending seller applications
 router.get("/sellers", requireAuth, requireRole("admin"), async (req, res) => {
   try {
-    const page = Number(req.query.page || 1);
-    const limit = Number(req.query.limit || 20);
-    const search = (req.query.search as string) || "";
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? 20);
+    const search =
+      typeof req.query.search === "string" ? req.query.search.trim() : "";
+    if (
+      !Number.isInteger(page) ||
+      page < 1 ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100 ||
+      (req.query.search !== undefined &&
+        (typeof req.query.search !== "string" || search.length > 100))
+    ) {
+      return res.status(400).json({
+        error: "Invalid seller search or pagination parameters.",
+      });
+    }
 
     const filter: any = { role: "seller", isFarmer: true, isSellerApproved: false };
     if (search) {
+      const safeSearch = escapeRegex(search);
       filter.$or = [
-        { name: { $regex: search, $options: "i" } },
-        { phone: { $regex: search, $options: "i" } },
-        { farmName: { $regex: search, $options: "i" } },
+        { name: { $regex: safeSearch, $options: "i" } },
+        { phone: { $regex: safeSearch, $options: "i" } },
+        { farmName: { $regex: safeSearch, $options: "i" } },
       ];
     }
 

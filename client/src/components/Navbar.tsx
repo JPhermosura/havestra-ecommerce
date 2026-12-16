@@ -9,14 +9,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { Menu, User, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import BrandMark from "@/components/BrandMark";
 
 export default function Navbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [, navigate] = useLocation();
+  const [location, navigate] = useLocation();
   const { isAuthenticated, user, logout } = useAuth();
+  const iconlessRole = user?.role === "seller" || user?.role === "admin";
+  const isPublicAuthRoute =
+    location.startsWith("/login") || location.startsWith("/forgot-password");
 
   const logoHref = isAuthenticated
     ? user?.role === "seller"
@@ -42,9 +44,11 @@ export default function Navbar() {
             href={logoHref}
             className="flex shrink-0 items-center gap-2 font-bold text-xl text-emerald-800 transition-colors hover:text-emerald-600 sm:text-2xl"
           >
-            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-green-800 text-white shadow-md shadow-emerald-900/20">
-              <BrandMark className="h-6 w-6" />
-            </span>
+            {!iconlessRole && (
+              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-green-800 text-white shadow-md shadow-emerald-900/20">
+                <BrandMark className="h-6 w-6" />
+              </span>
+            )}
             <span>Havestra</span>
           </Link>
 
@@ -56,9 +60,10 @@ export default function Navbar() {
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className="w-11 h-11 rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-lg hover:shadow-xl transition-all hover:scale-105 active:scale-95 duration-200 ease-out"
+                    aria-label="Open account menu"
+                    className="min-h-11 rounded-full bg-emerald-700 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-800"
                   >
-                    <User className="h-5 w-5" />
+                    Account
                   </button>
                 </DropdownMenuTrigger>
 
@@ -101,15 +106,12 @@ export default function Navbar() {
             {isAuthenticated && user?.role === "seller" && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <button className="w-10 h-10 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow hover:shadow-lg transition-shadow">
-                    <Avatar className="h-8 w-8">
-                      <AvatarImage
-                        src={`https://ui-avatars.com/api/?name=${encodeURIComponent(user?.name || "Seller")}&background=10b981&color=ffffff`}
-                      />
-                      <AvatarFallback className="bg-emerald-600">
-                        {(user?.name || "S").charAt(0)}
-                      </AvatarFallback>
-                    </Avatar>
+                  <button
+                    type="button"
+                    aria-label="Open account menu"
+                    className="min-h-11 rounded-full bg-emerald-700 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-800"
+                  >
+                    Account
                   </button>
                 </DropdownMenuTrigger>
 
@@ -130,9 +132,8 @@ export default function Navbar() {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onClick={() => navigate("/seller/profile")}
-                    className="px-3 py-2 hover:bg-emerald-50 rounded-md transition-colors flex items-center gap-2"
+                    className="px-3 py-2 hover:bg-emerald-50 rounded-md transition-colors"
                   >
-                    <span className="text-lg">👤</span>
                     <span className="text-sm">My Profile</span>
                   </DropdownMenuItem>
                   <DropdownMenuItem
@@ -140,9 +141,8 @@ export default function Navbar() {
                       logout();
                       navigate("/login", { replace: true });
                     }}
-                    className="px-3 py-2 hover:bg-emerald-50 rounded-md transition-colors flex items-center gap-2 text-sm text-slate-700"
+                    className="px-3 py-2 hover:bg-emerald-50 rounded-md transition-colors text-sm text-slate-700"
                   >
-                    <span className="text-lg">🚪</span>
                     <span>Logout</span>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -151,31 +151,15 @@ export default function Navbar() {
 
             <div className="hidden items-center gap-2 md:flex">
               {isAuthenticated ? (
-                <>
-                  {user?.role === "buyer" && (
-                    <>
-                      <Link
-                        href="/products"
-                        className="min-h-11 rounded-full px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800"
-                      >
-                        Shop
-                      </Link>
-                      <Link
-                        href="/reservations"
-                        className="min-h-11 rounded-full px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800"
-                      >
-                        Reservations
-                      </Link>
-                    </>
-                  )}
+                user?.role === "buyer" ? null : (
                   <Link
                     href={logoHref}
-                    className="rounded-full bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800 hover:shadow-md"
+                    className="inline-flex items-center gap-2 rounded-full bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800 hover:shadow-md"
                   >
                     Dashboard
                   </Link>
-                </>
-              ) : (
+                )
+              ) : isPublicAuthRoute ? null : (
                 <>
                   <Link
                     href="/login"
@@ -194,21 +178,23 @@ export default function Navbar() {
             </div>
 
             {/* Mobile Menu Toggle */}
-            <button
-              type="button"
-              onClick={() => setIsMenuOpen(!isMenuOpen)}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-emerald-900 transition-colors hover:bg-emerald-50 focus-visible:outline-emerald-600 md:hidden"
-              aria-label={isMenuOpen ? "Close menu" : "Open menu"}
-              aria-expanded={isMenuOpen}
-              aria-controls="mobile-primary-navigation"
-            >
-              {isMenuOpen ? <X size={20} /> : <Menu size={20} />}
-            </button>
+            {!isAuthenticated && !isPublicAuthRoute && (
+              <button
+                type="button"
+                onClick={() => setIsMenuOpen(!isMenuOpen)}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-emerald-900 transition-colors hover:bg-emerald-50 focus-visible:outline-emerald-600 md:hidden"
+                aria-label={isMenuOpen ? "Close menu" : "Open menu"}
+                aria-expanded={isMenuOpen}
+                aria-controls="mobile-primary-navigation"
+              >
+                {isMenuOpen ? <X size={20} /> : <Menu size={20} />}
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      {isMenuOpen && (
+      {!isAuthenticated && !isPublicAuthRoute && isMenuOpen && (
         <div
           id="mobile-primary-navigation"
           className="nav-mobile-panel border-t border-emerald-100 bg-[#fffdf8]/95 shadow-lg shadow-emerald-950/5 backdrop-blur-xl md:hidden"
@@ -226,88 +212,22 @@ export default function Navbar() {
               onClick={() => handleNavigate("/products")}
               className="w-full rounded-lg px-4 py-3 text-left text-emerald-900 transition-colors hover:bg-emerald-50"
             >
-              Shop
+              Shop Products
             </button>
-            {isAuthenticated ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleNavigate("/cart")}
-                  className="w-full rounded-lg px-4 py-3 text-left text-emerald-900 transition-colors hover:bg-emerald-50"
-                >
-                  Cart
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleNavigate("/wishlist")}
-                  className="w-full rounded-lg px-4 py-3 text-left text-emerald-900 transition-colors hover:bg-emerald-50"
-                >
-                  Wishlist
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleNavigate("/profile")}
-                  className="w-full rounded-lg px-4 py-3 text-left text-emerald-900 transition-colors hover:bg-emerald-50"
-                >
-                  Profile
-                </button>
-                {user?.role === "buyer" && (
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate("/reservations")}
-                    className="min-h-11 w-full rounded-lg px-4 py-3 text-left text-emerald-900 transition-colors hover:bg-emerald-50"
-                  >
-                    Reservations
-                  </button>
-                )}
-                {user?.role === "seller" && (
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate("/seller/dashboard")}
-                    className="w-full rounded-lg px-4 py-3 text-left text-emerald-900 transition-colors hover:bg-emerald-50"
-                  >
-                    Seller Dashboard
-                  </button>
-                )}
-                {user?.role === "admin" && (
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate("/admin")}
-                    className="w-full rounded-lg px-4 py-3 text-left text-emerald-900 transition-colors hover:bg-emerald-50"
-                  >
-                    Admin Dashboard
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    logout();
-                    closeMenu();
-                    navigate("/login");
-                  }}
-                  className="w-full text-left px-4 py-3 rounded-lg text-red-600 hover:bg-red-50"
-                >
-                  Logout
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleNavigate("/login")}
-                  className="w-full rounded-lg px-4 py-3 text-left text-emerald-900 transition-colors hover:bg-emerald-50"
-                >
-                  Login
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleNavigate("/register")}
-                  className="w-full rounded-lg px-4 py-3 text-left text-emerald-900 transition-colors hover:bg-emerald-50"
-                >
-                  Register
-                </button>
-              </>
-            )}
+            <button
+              type="button"
+              onClick={() => handleNavigate("/login")}
+              className="w-full rounded-lg px-4 py-3 text-left text-emerald-900 transition-colors hover:bg-emerald-50"
+            >
+              Login
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavigate("/register")}
+              className="w-full rounded-lg px-4 py-3 text-left text-emerald-900 transition-colors hover:bg-emerald-50"
+            >
+              Register
+            </button>
           </div>
         </div>
       )}

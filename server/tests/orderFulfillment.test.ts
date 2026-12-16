@@ -84,6 +84,13 @@ function createApp(
     select: vi.fn().mockResolvedValue({
       _id: new mongoose.Types.ObjectId(userId),
       role,
+      ...(role === "seller"
+        ? {
+            isIdVerified: true,
+            idVerificationStatus: "verified",
+            isSellerApproved: true,
+          }
+        : {}),
     }),
   } as never);
   vi.spyOn(OrderModel, "findById").mockResolvedValue(order as never);

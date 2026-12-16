@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "wouter";
+import axios from "axios";
 import {
   Lock,
   User,
@@ -8,8 +9,6 @@ import {
   EyeOff,
   Phone,
   Camera,
-  Upload,
-  ArrowLeft,
   ArrowRight,
   CheckCircle,
   ShieldCheck,
@@ -17,6 +16,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { getRegistrationDestination } from "@/contexts/authSession";
 import { Button } from "@/components/ui/button";
+import BackIconButton from "@/components/BackIconButton";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { validateIdImage } from "@/lib/idImageValidation";
@@ -98,9 +98,11 @@ export default function Register() {
   const [role, setRole] = useState<"buyer" | "seller">("buyer");
   const [farmName, setFarmName] = useState("");
   const [farmLocation, setFarmLocation] = useState("");
-  const [idType, setIdType] = useState("Driver's License");
+  const [idType, setIdType] = useState("");
   const [idFrontImage, setIdFrontImage] = useState<File | null>(null);
   const [idBackImage, setIdBackImage] = useState<File | null>(null);
+  const [idOcrText, setIdOcrText] = useState("");
+  const [idOcrNotice, setIdOcrNotice] = useState("");
   const [frontPreviewUrl, setFrontPreviewUrl] = useState("");
   const [backPreviewUrl, setBackPreviewUrl] = useState("");
   const [scannerSide, setScannerSide] = useState<"front" | "back" | null>(
@@ -119,9 +121,6 @@ export default function Register() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const galleryInputRefs = useRef<
-    Record<"front" | "back", HTMLInputElement | null>
-  >({ front: null, back: null });
   const { register, requestRegistrationOtp, verifyRegistrationOtp } = useAuth();
   const [, navigate] = useLocation();
 
@@ -150,6 +149,31 @@ export default function Register() {
     setIsProcessingIdImage(true);
     try {
       const previewUrl = await validateIdImage(file);
+      let recognizedText = "";
+      let ocrNotice = "";
+      if (registrationProof) {
+        const formData = new FormData();
+        formData.append("phone", phone.trim());
+        formData.append("registrationProof", registrationProof);
+        const frontImage = side === "front" ? file : idFrontImage;
+        const backImage = side === "back" ? file : idBackImage;
+        if (frontImage) formData.append("idFront", frontImage);
+        if (backImage) formData.append("idBack", backImage);
+        try {
+          const { data } = await axios.post(
+            "/api/auth/register/id-preview",
+            formData
+          );
+          recognizedText =
+            typeof data?.recognizedText === "string" ? data.recognizedText : "";
+        } catch {
+          ocrNotice =
+            "Text recognition is unavailable. Review the image yourself and check the name on the Account step.";
+        }
+      } else {
+        ocrNotice =
+          "Verify your phone first to review recognized ID text. You can continue checking the image manually.";
+      }
       if (side === "front") {
         setIdFrontImage(file);
         setFrontPreviewUrl(previewUrl);
@@ -159,6 +183,12 @@ export default function Register() {
         setBackPreviewUrl(previewUrl);
         setErrors(current => ({ ...current, idBackImage: "" }));
       }
+      setIdOcrText(recognizedText);
+      setIdOcrNotice(
+        recognizedText
+          ? "Check this OCR text carefully. It may be incomplete or incorrect."
+          : ocrNotice || "No readable text was recognized. Check the image manually."
+      );
       return true;
     } catch (error) {
       toast.error(
@@ -184,6 +214,8 @@ export default function Register() {
       setIdBackImage(null);
       setBackPreviewUrl("");
     }
+    setIdOcrText("");
+    setIdOcrNotice("");
   };
 
   const validateForm = () => {
@@ -366,13 +398,6 @@ export default function Register() {
     setScannerSide(nextSide);
   };
 
-  const handleGallerySelection = async (
-    file: File | undefined,
-    side: "front" | "back"
-  ) => {
-    await handleIdImageSelection(file, side);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const explicitlyRequested = submitRequestedRef.current;
@@ -422,7 +447,7 @@ export default function Register() {
   if (isLoading) {
     const progress = Math.max(0, Math.min(100, uploadProgress));
     return (
-      <main className="verification-theme relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-8">
+      <main className="manus-no-record verification-theme relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-8">
         <BrandMark className="pointer-events-none absolute -bottom-5 -right-4 h-36 w-36 rotate-[-18deg] text-[#4d8b55]/15 sm:h-52 sm:w-52" />
         <section className="relative w-full max-w-sm rounded-[22px] border border-[#e1e4d8] bg-[#fffefa] px-7 py-9 text-center shadow-[0_12px_36px_rgba(34,65,41,0.12)] sm:px-10">
           <div
@@ -466,7 +491,7 @@ export default function Register() {
   }
 
   return (
-    <main className="verification-theme relative flex min-h-dvh items-center justify-center overflow-hidden px-3 py-5 sm:px-6 sm:py-8">
+    <main className="manus-no-record verification-theme relative flex min-h-dvh items-center justify-center overflow-hidden px-3 py-5 sm:px-6 sm:py-8">
       <BrandMark className="pointer-events-none absolute -bottom-5 -right-4 h-32 w-32 rotate-[22deg] text-[#4d8b55]/15 sm:h-48 sm:w-48" />
       <div className="relative z-10 w-full max-w-md">
         <header className="mb-4 flex items-center justify-between gap-4 px-1">
@@ -507,7 +532,10 @@ export default function Register() {
               <>
             {/* Name Field */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label
+                htmlFor="registration-name"
+                className="block text-sm font-medium text-gray-700 mb-2"
+              >
                 Full Name
               </label>
               <div className="relative">
@@ -516,13 +544,13 @@ export default function Register() {
                   size={18}
                 />
                 <Input
+                  id="registration-name"
                   type="text"
                   value={name}
                   onChange={e => {
                     setName(e.target.value);
                     if (errors.name) setErrors({ ...errors, name: "" });
                   }}
-                  placeholder="John Doe"
                   className="min-h-11 w-full border-gray-200 pl-10 focus:border-[#245c3a] focus:ring-[#245c3a]"
                 />
               </div>
@@ -533,7 +561,10 @@ export default function Register() {
 
             {/* Phone Number Field */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label
+                htmlFor="registration-phone"
+                className="block text-sm font-medium text-gray-700 mb-2"
+              >
                 Phone Number
               </label>
               <div className="relative">
@@ -542,6 +573,7 @@ export default function Register() {
                   size={18}
                 />
                 <Input
+                  id="registration-phone"
                   type="tel"
                   value={phone}
                   onChange={e => {
@@ -555,7 +587,6 @@ export default function Register() {
                       phoneVerification: "",
                     }));
                   }}
-                  placeholder="09171234567"
                   className="min-h-11 w-full border-gray-200 pl-10 focus:border-[#245c3a] focus:ring-[#245c3a]"
                 />
               </div>
@@ -568,7 +599,7 @@ export default function Register() {
                   variant="outline"
                   disabled={isRequestingOtp || isVerifyingOtp}
                   onClick={() => void handleRequestOtp()}
-                  className="min-h-10 shrink-0 border-[#c9cec2] text-xs text-[#263329]"
+                  className="min-h-11 shrink-0 border-[#c9cec2] text-xs text-[#263329]"
                 >
                   {isRequestingOtp
                     ? "Sending..."
@@ -576,30 +607,38 @@ export default function Register() {
                       ? "Resend code"
                       : "Send code"}
                 </Button>
-                <Input
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  value={otpCode}
-                  onChange={event => {
-                    setOtpCode(event.target.value.replace(/\D/g, ""));
-                    setRegistrationProof("");
-                    setErrors(current => ({
-                      ...current,
-                      phoneVerification: "",
-                    }));
-                  }}
-                  placeholder="6-digit code"
-                  aria-label="Phone verification code"
-                  className="min-h-10 border-gray-200"
-                />
+                <div className="min-w-0 flex-1">
+                  <label
+                    htmlFor="registration-otp-code"
+                    className="mb-1 block text-xs font-medium text-gray-700"
+                  >
+                    Verification Code
+                  </label>
+                  <Input
+                    id="registration-otp-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={event => {
+                      setOtpCode(event.target.value.replace(/\D/g, ""));
+                      setRegistrationProof("");
+                      setErrors(current => ({
+                        ...current,
+                        phoneVerification: "",
+                      }));
+                    }}
+                    aria-label="Phone verification code"
+                    className="min-h-11 border-gray-200"
+                  />
+                </div>
                 <Button
                   type="button"
                   variant="outline"
                   disabled={!otpRequested || isRequestingOtp || isVerifyingOtp}
                   onClick={() => void handleVerifyOtp()}
-                  className="min-h-10 shrink-0 border-[#c9cec2] text-xs text-[#263329]"
+                  className="min-h-11 shrink-0 border-[#c9cec2] text-xs text-[#263329]"
                 >
                   {isVerifyingOtp
                     ? "Checking..."
@@ -619,7 +658,10 @@ export default function Register() {
 
             {/* Password Field */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label
+                htmlFor="registration-password"
+                className="block text-sm font-medium text-gray-700 mb-2"
+              >
                 Password
               </label>
               <div className="relative">
@@ -628,19 +670,20 @@ export default function Register() {
                   size={18}
                 />
                 <Input
+                  id="registration-password"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={e => {
                     setPassword(e.target.value);
                     if (errors.password) setErrors({ ...errors, password: "" });
                   }}
-                  placeholder="••••••••"
                   className="min-h-11 w-full border-gray-200 pl-10 pr-10 focus:border-[#245c3a] focus:ring-[#245c3a]"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-3 text-gray-400 hover:text-gray-600"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-0 top-2/4 flex h-11 w-11 -translate-y-2/4 items-center justify-center text-gray-400 hover:text-gray-600"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -652,7 +695,10 @@ export default function Register() {
 
             {/* Confirm Password Field */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label
+                htmlFor="registration-confirm-password"
+                className="block text-sm font-medium text-gray-700 mb-2"
+              >
                 Confirm Password
               </label>
               <div className="relative">
@@ -661,6 +707,7 @@ export default function Register() {
                   size={18}
                 />
                 <Input
+                  id="registration-confirm-password"
                   type={showConfirmPassword ? "text" : "password"}
                   value={confirmPassword}
                   onChange={e => {
@@ -668,7 +715,6 @@ export default function Register() {
                     if (errors.confirmPassword)
                       setErrors({ ...errors, confirmPassword: "" });
                   }}
-                  placeholder="••••••••"
                   className="min-h-11 w-full border-gray-200 pl-10 pr-10 focus:border-[#245c3a] focus:ring-[#245c3a]"
                 />
                 <button
@@ -679,7 +725,7 @@ export default function Register() {
                       ? "Hide confirm password"
                       : "Show confirm password"
                   }
-                  className="absolute right-3 top-3 text-gray-400 hover:text-gray-600"
+                  className="absolute right-0 top-2/4 flex h-11 w-11 -translate-y-2/4 items-center justify-center text-gray-400 hover:text-gray-600"
                 >
                   {showConfirmPassword ? (
                     <EyeOff size={18} />
@@ -696,10 +742,14 @@ export default function Register() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label
+                htmlFor="registration-account-type"
+                className="block text-sm font-medium text-gray-700 mb-2"
+              >
                 Account type
               </label>
               <select
+                id="registration-account-type"
                 value={role}
                 onChange={e => setRole(e.target.value as "buyer" | "seller")}
                 className="min-h-11 w-full rounded-xl border border-gray-200 bg-white px-4 py-2 text-base focus:border-[#245c3a] focus:outline-none focus:ring-[#245c3a]"
@@ -743,6 +793,8 @@ export default function Register() {
                     if (selectedType === "Passport") {
                       setIdBackImage(null);
                       setBackPreviewUrl("");
+                      setIdOcrText("");
+                      setIdOcrNotice("");
                     }
                     setErrors(current => ({
                       ...current,
@@ -754,6 +806,7 @@ export default function Register() {
                   }}
                   className="min-h-11 w-full rounded-xl border border-[#cbd8c9] bg-white px-4 py-2 text-sm focus:border-[#245c3a] focus:outline-none focus:ring-[#245c3a]"
                 >
+                  <option value="" disabled></option>
                   <option value="Driver's License">Driver's License</option>
                   <option value="Passport">Passport</option>
                   <option value="National ID">National ID</option>
@@ -771,7 +824,7 @@ export default function Register() {
                   <span>
                     {isPassport
                       ? "Only the passport information/photo page is required."
-                      : "Use automatic scanning or manual capture for both ID sides."}
+                      : "Use automatic camera scanning for both ID sides."}
                   </span>
                 </div>
               </div>
@@ -824,16 +877,6 @@ export default function Register() {
                           >
                             {image ? "Retake" : "Scan"}
                           </button>
-                          <button
-                            type="button"
-                            disabled={isProcessingIdImage}
-                            onClick={() =>
-                              galleryInputRefs.current[side]?.click()
-                            }
-                            className="text-xs font-semibold text-[#245c3a] hover:underline disabled:opacity-50"
-                          >
-                            {image ? "Replace" : "Upload"}
-                          </button>
                           {image && (
                             <button
                               type="button"
@@ -871,44 +914,41 @@ export default function Register() {
                   <Camera className="h-4 w-4" />
                   {hasAnyIdImage ? "Scan with Camera" : "Scan with Camera"}
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={isProcessingIdImage}
-                  onClick={() =>
-                    galleryInputRefs.current[
-                      isPassport || !idFrontImage ? "front" : "back"
-                    ]?.click()
-                  }
-                  className="min-h-11 w-full rounded-xl border-[#c9cec2] bg-transparent text-sm text-[#202920] hover:bg-[#f5f7ef]"
-                >
-                  <Upload className="h-4 w-4" />
-                  Upload from Device
-                </Button>
               </div>
-              {(["front", "back"] as const).map(side => (
-                <input
-                  key={side}
-                  ref={element => {
-                    galleryInputRefs.current[side] = element;
-                  }}
-                  type="file"
-                  accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-                  onChange={event => {
-                    void handleGallerySelection(
-                      event.currentTarget.files?.[0],
-                      side
-                    );
-                    event.currentTarget.value = "";
-                  }}
-                  className="hidden"
-                  aria-label={`Upload ${side} side of government ID`}
-                />
-              ))}
+              {hasAnyIdImage && (
+                <section
+                  aria-label="Recognized ID information"
+                  className="rounded-xl border border-[#dce5d8] bg-white p-3"
+                >
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Review recognized information
+                  </h3>
+                  <p className="mt-1 text-xs leading-5 text-slate-600">
+                    OCR is only a reading aid. It may be wrong and does not
+                    verify that an ID is genuine. The preview is temporary and
+                    is not saved.
+                  </p>
+                  {idOcrText ? (
+                    <>
+                      <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#f7f9f4] p-3 text-xs text-slate-800">
+                        {idOcrText}
+                      </pre>
+                      <p className="mt-2 text-xs text-slate-600">
+                        If the name above does not match your ID, use Back to
+                        correct it on the Account step before continuing.
+                      </p>
+                    </>
+                  ) : (
+                    <p role="status" className="mt-2 text-xs text-amber-800">
+                      {idOcrNotice || "Checking the captured image…"}
+                    </p>
+                  )}
+                </section>
+              )}
               {isProcessingIdImage && (
                 <p role="status" className="text-sm text-slate-600">
                   <Loader2 className="mr-2 inline h-4 w-4 animate-spin text-[#245c3a]" />
-                  Checking selected ID image…
+                  Checking the captured image and reading its text…
                 </p>
               )}
               <p className="flex items-start gap-2 text-[11px] leading-5 text-slate-500">
@@ -945,10 +985,14 @@ export default function Register() {
                 {role === "seller" && (
                   <>
                     <div>
-                      <label className="mb-2 block text-sm font-medium text-slate-700">
+                      <label
+                        htmlFor="registration-farm-name"
+                        className="mb-2 block text-sm font-medium text-slate-700"
+                      >
                         Farm Name <span className="text-red-600">*</span>
                       </label>
                       <Input
+                        id="registration-farm-name"
                         type="text"
                         value={farmName}
                         onChange={event => {
@@ -956,7 +1000,6 @@ export default function Register() {
                           if (errors.farmName)
                             setErrors({ ...errors, farmName: "" });
                         }}
-                        placeholder="Sunrise Farms"
                         className="min-h-11 w-full rounded-xl border-[#cbd8c9] focus:border-[#245c3a] focus:ring-[#245c3a]"
                       />
                       {errors.farmName && (
@@ -966,10 +1009,14 @@ export default function Register() {
                       )}
                     </div>
                     <div>
-                      <label className="mb-2 block text-sm font-medium text-slate-700">
+                      <label
+                        htmlFor="registration-farm-location"
+                        className="mb-2 block text-sm font-medium text-slate-700"
+                      >
                         Farm Location <span className="text-red-600">*</span>
                       </label>
                       <Input
+                        id="registration-farm-location"
                         type="text"
                         value={farmLocation}
                         onChange={event => {
@@ -977,7 +1024,6 @@ export default function Register() {
                           if (errors.farmLocation)
                             setErrors({ ...errors, farmLocation: "" });
                         }}
-                        placeholder="Western Visayas"
                         className="min-h-11 w-full rounded-xl border-[#cbd8c9] focus:border-[#245c3a] focus:ring-[#245c3a]"
                       />
                       {errors.farmLocation && (
@@ -1024,19 +1070,15 @@ export default function Register() {
 
             <div className="mt-5 flex items-center gap-3">
               {registrationStep !== "account" && (
-                <Button
-                  type="button"
-                  variant="outline"
+                <BackIconButton
+                  label="Back to previous registration step"
                   onClick={() =>
                     setRegistrationStep(
                       registrationStep === "farm" ? "identity" : "account"
                     )
                   }
-                  className="min-h-11 rounded-xl border-[#c9cec2] px-4 text-[#263329]"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  Back
-                </Button>
+                  className="border-[#c9cec2] text-[#263329]"
+                />
               )}
               {registrationStep === "account" && (
                 <Button
@@ -1095,11 +1137,6 @@ export default function Register() {
               }
               onAccept={acceptScannedImage}
               onClose={closeScanner}
-              onUseUpload={() => {
-                const side = scannerSide;
-                setScannerSide(null);
-                galleryInputRefs.current[side]?.click();
-              }}
             />
           )}
 

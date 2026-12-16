@@ -27,7 +27,10 @@ function authHeader() {
   return { Authorization: `Bearer ${token}` };
 }
 
-function mockAuthenticatedUser(role = "buyer") {
+function mockAuthenticatedUser(
+  role = "buyer",
+  overrides: Record<string, unknown> = {}
+) {
   vi.spyOn(UserModel, "findById").mockReturnValue({
     select: vi.fn().mockResolvedValue({
       _id: userId,
@@ -36,6 +39,7 @@ function mockAuthenticatedUser(role = "buyer") {
       isIdVerified: role === "seller",
       idVerificationStatus: role === "seller" ? "verified" : "not_submitted",
       isSellerApproved: role === "seller",
+      ...overrides,
     }),
   } as never);
 }
@@ -655,6 +659,96 @@ describe("order status notifications", () => {
       ],
       { ordered: false }
     );
+  });
+
+  it("blocks unapproved sellers from changing order status", async () => {
+    mockAuthenticatedUser("seller", { isSellerApproved: false });
+    const findOrder = vi.spyOn(OrderModel, "findById");
+    const app = express();
+    app.use(express.json());
+    app.use("/api/orders", orderRouter);
+
+    const response = await request(app)
+      .put(`/api/orders/${orderId}/status`)
+      .set(authHeader())
+      .send({ status: "In Transit" });
+
+    expect(response.status).toBe(403);
+    expect(response.body.error).toMatch(/approved/i);
+    expect(findOrder).not.toHaveBeenCalled();
+  });
+
+  it("blocks unapproved sellers from changing tracking through the legacy route", async () => {
+    mockAuthenticatedUser("seller", { isSellerApproved: false });
+    const findOrder = vi.spyOn(OrderModel, "findById");
+    const app = express();
+    app.use(express.json());
+    app.use("/api/orders", orderRouter);
+
+    const response = await request(app)
+      .patch(`/api/orders/${orderId}/tracking`)
+      .set(authHeader())
+      .send({ deliveryStatus: "In Transit" });
+
+    expect(response.status).toBe(403);
+    expect(response.body.error).toMatch(/approved/i);
+    expect(findOrder).not.toHaveBeenCalled();
+  });
+});
+
+describe("seller review replies", () => {
+  it("allows an approved seller to save a reply to their product's review", async () => {
+    mockAuthenticatedUser("seller");
+    const review = {
+      _id: orderId,
+      productId,
+      sellerResponse: undefined as
+        | {
+            comment: string;
+            respondedAt: Date;
+            sellerId: string;
+            sellerName: string;
+          }
+        | undefined,
+      save: vi.fn().mockResolvedValue(undefined),
+    };
+    vi.spyOn(ReviewModel, "findById").mockResolvedValue(review as never);
+    vi.spyOn(ProductModel, "findById").mockResolvedValue({
+      sellerId: userId,
+      farmerId: userId,
+    } as never);
+    const app = express();
+    app.use(express.json());
+    app.use("/api/reviews", reviewRouter);
+
+    const response = await request(app)
+      .post("/api/reviews/reply")
+      .set(authHeader())
+      .send({ reviewId: orderId, reply: "Thank you for your feedback." });
+
+    expect(response.status).toBe(200);
+    expect(review.save).toHaveBeenCalledOnce();
+    expect(review.sellerResponse).toMatchObject({
+      comment: "Thank you for your feedback.",
+      sellerId: userId,
+    });
+  });
+
+  it("blocks unapproved sellers before loading a review", async () => {
+    mockAuthenticatedUser("seller", { isSellerApproved: false });
+    const findReview = vi.spyOn(ReviewModel, "findById");
+    const app = express();
+    app.use(express.json());
+    app.use("/api/reviews", reviewRouter);
+
+    const response = await request(app)
+      .post("/api/reviews/reply")
+      .set(authHeader())
+      .send({ reviewId: orderId, reply: "Thank you for your feedback." });
+
+    expect(response.status).toBe(403);
+    expect(response.body.error).toMatch(/approved/i);
+    expect(findReview).not.toHaveBeenCalled();
   });
 });
 

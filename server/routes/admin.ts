@@ -7,6 +7,7 @@ import { OrderModel } from "../models/Order.js";
 import { ComplaintModel } from "../models/Complaint.js";
 import { AuditModel } from "../models/Audit.js";
 import { requireAuth, requireRole, AuthRequest } from "../middleware/auth.js";
+import { adminAccountFilter } from "../utils/adminAccountFilter.js";
 import type { Request } from "express";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -158,10 +159,14 @@ router.get(
         audits,
         recentTransactions,
       ] = await Promise.all([
-        UserModel.countDocuments({}),
+        UserModel.countDocuments(adminAccountFilter()),
         UserModel.countDocuments({ role: "buyer" }),
         UserModel.countDocuments({ role: "seller" }),
-        UserModel.countDocuments({ role: "seller", isSellerApproved: false }),
+        UserModel.countDocuments({
+          role: "seller",
+          isFarmer: true,
+          isSellerApproved: false,
+        }),
         ProductModel.countDocuments({}),
         OrderModel.countDocuments({}),
         OrderModel.aggregate([
@@ -238,6 +243,7 @@ router.post(
           .status(400)
           .json({ error: "email, phone, name and password are required" });
       }
+      const adminPassword = typeof password === "string" ? password : "";
 
       // Basic validation
       const normalizedEmail = String(email).toLowerCase().trim();
@@ -250,10 +256,13 @@ router.post(
           error: "Phone number must start with 09 and contain 11 digits",
         });
       }
-      if (String(password).length < 6) {
+      if (
+        Buffer.byteLength(adminPassword, "utf8") < 14 ||
+        Buffer.byteLength(adminPassword, "utf8") > 72
+      ) {
         return res
           .status(400)
-          .json({ error: "Password must be at least 6 characters" });
+          .json({ error: "Password must be between 14 and 72 UTF-8 bytes" });
       }
       const existing = await UserModel.findOne({ email: normalizedEmail });
       if (existing) {
@@ -298,7 +307,7 @@ router.post(
         return res.json({ user: promoted });
       }
 
-      const hashed = await bcrypt.hash(password, 10);
+      const hashed = await bcrypt.hash(adminPassword, 10);
       const user = new UserModel({
         email: normalizedEmail,
         phone: normalizedPhone,

@@ -5,6 +5,7 @@ import { Loader2, Check } from "lucide-react";
 import { useCart } from "@/contexts/CartContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
+import BackIconButton from "@/components/BackIconButton";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import PaymentMethodSelector from "@/components/PaymentMethodSelector";
@@ -33,7 +34,6 @@ export default function Checkout() {
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("pending");
   const [formData, setFormData] = useState({
     name: user?.name || "",
-    email: user?.email || "",
     phone: user?.phone || "",
     address: user?.address || "",
     city: user?.city || "",
@@ -164,7 +164,7 @@ export default function Checkout() {
         <div className="text-center">
           <p className="text-gray-600 mb-4">Your cart is empty</p>
           <Button
-            onClick={() => navigate("/products")}
+            onClick={() => navigate("/buyer")}
             className="bg-emerald-500 hover:bg-emerald-600 text-white"
           >
             Continue Shopping
@@ -196,7 +196,7 @@ export default function Checkout() {
                   Math.random().toString(36).substr(2, 9).toUpperCase()}
               </p>
               <p className="text-sm text-gray-600 mb-2">
-                <strong>Contact:</strong> {formData.phone || formData.email}
+                <strong>Contact:</strong> {formData.phone}
               </p>
               <p className="text-sm text-gray-600 mb-2">
                 <strong>Payment Method:</strong>{" "}
@@ -267,7 +267,7 @@ export default function Checkout() {
               />
             )}
             <p className="text-sm text-gray-600 mb-6">
-              A confirmation email has been sent to {formData.email}
+              You can follow your order status from My Orders.
             </p>
             <div className="flex gap-3">
               <button
@@ -277,7 +277,7 @@ export default function Checkout() {
                 View My Orders
               </button>
               <button
-                onClick={() => navigate("/products")}
+                onClick={() => navigate("/buyer")}
                 className="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-900 font-medium py-3 rounded-lg transition"
               >
                 Continue Shopping
@@ -344,19 +344,6 @@ export default function Checkout() {
                       value={formData.name}
                       onChange={handleInputChange}
                       placeholder="John Doe"
-                      className="border-gray-200"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Email *
-                    </label>
-                    <Input
-                      type="email"
-                      name="email"
-                      value={formData.email}
-                      onChange={handleInputChange}
-                      placeholder="john@example.com"
                       className="border-gray-200"
                     />
                   </div>
@@ -464,14 +451,11 @@ export default function Checkout() {
                     </div>
                   </div>
 
-                  <div className="flex gap-3 mt-6">
-                    <Button
-                      type="button"
+                  <div className="flex items-center gap-3 mt-6">
+                    <BackIconButton
+                      label="Previous checkout step"
                       onClick={handleBack}
-                      className="flex-1 bg-gray-200 text-gray-900 hover:bg-gray-300 font-medium py-3 rounded-lg"
-                    >
-                      Back
-                    </Button>
+                    />
                     <Button
                       type="button"
                       onClick={handleNext}

@@ -2,7 +2,9 @@
 
 ## Behavior
 
-Registration accepts Buyer and Seller accounts and requires a supported ID type, readable front/back photos, and explicit processing consent. The server checks the actual image bytes, MIME type, pixel bounds, and file size, then rotates, strips metadata, and stores normalized JPEGs outside the public web directory.
+Buyer registration does not require farm details or identity documents. Seller registration requires a farm name, farm location, supported ID type, camera-captured ID image(s), and explicit processing consent. Passports use one information/photo page; other supported IDs require front and back images. The registration UI uses the camera scanner rather than a gallery/file picker. OTP verification must succeed before account creation; a successful registration automatically signs the user in and redirects Buyers to `/buyer` and Sellers to `/seller/dashboard`.
+
+The server checks actual image bytes, MIME type, pixel bounds, and file size, then rotates, strips metadata, and stores normalized JPEGs outside the public web directory. These server checks also apply to API submissions; they do not imply that the browser provides a file-upload control.
 
 When no provider is configured, local English OCR performs a name-consistency hint only. It never authenticates an ID. The account status remains `pending_review` until an authorized admin reviews the documents at **Admin → Seller Approvals → Pending identity verification**. Admin decisions are appended to the user's `idVerificationReviews` history; rejection decisions require a standard reason code and can include a note shown to the user. Buyers may still use buyer features and checkout; seller product creation and editing require both verified identity and seller approval.
 
@@ -56,8 +58,9 @@ pnpm run build
 
 Manual checks:
 
-1. With Sumsub variables absent, register a Buyer and Seller using clear JPEG/PNG/WebP front and back images and accept both terms and ID-processing consent. Registration completes without auto-login; the signed-in status page reports `pending_review` and clearly states OCR is not identity verification.
-2. Try a renamed text file, unsupported image, corrupt image, undersized image, and a file over `MAX_FILE_SIZE`; the server must reject each and not create a user.
-3. Sign in as an admin and review the ID through **Admin → Seller Approvals**. Verify or reject it. Rejecting enables secure resubmission; a normal Buyer can still use checkout.
-4. Try to create/update a Seller product before identity verification and seller approval; the API must return 403. Verify the ID and approve the seller before publishing.
-5. For Sumsub sandbox, verify `pending` remains pending, only a valid signed completed `GREEN` webhook changes status to verified, `RED/RETRY` enables resubmission, tampered signatures are rejected, and unsigned webhook requests never change status.
+1. Use the local QA OTP provider or mocked tests; do not send real SMS without authorization. Register a Buyer without farm or ID information and verify OTP, automatic login, and redirect to `/buyer`.
+2. Register a Seller with farm name/location, camera-captured ID image(s), and consent. Verify OTP, automatic login, redirect to `/seller/dashboard`, and pending verification status. Camera hardware behavior has not been validated by the automated tests.
+3. Automated image-validation tests cover renamed/unsupported, corrupt, undersized, and oversized payloads. The browser flow does not expose a gallery/file picker.
+4. Sign in as an admin and review the ID through **Admin → Seller Approvals**. Verify or reject it. Rejection enables secure resubmission; Buyers can use Buyer features without Seller approval.
+5. Try Seller product and order mutations before identity verification and seller approval; the API must reject them. Verify the ID and approve the Seller before publishing or processing protected Seller actions.
+6. For Sumsub sandbox, verify `pending` remains pending, only a valid signed completed `GREEN` webhook changes status to verified, `RED/RETRY` enables resubmission, tampered signatures are rejected, and unsigned webhook requests never change status.

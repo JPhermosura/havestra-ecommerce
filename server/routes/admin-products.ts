@@ -2,6 +2,7 @@ import express from "express";
 import { ProductModel } from "../models/Product.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { publishNotifications } from "../services/notifications.js";
+import { escapeRegex } from "../utils/escapeRegex.js";
 
 const router = express.Router();
 
@@ -10,15 +11,16 @@ router.get("/", requireAuth, requireRole("admin"), async (req, res) => {
   try {
     const page = Number(req.query.page || 1);
     const limit = Number(req.query.limit || 20);
-    const search = (req.query.search as string) || "";
+    const search = String(req.query.search || "").trim();
     const seller = (req.query.seller as string) || "";
     const approvalStatus = (req.query.approvalStatus as string) || "";
 
     const filter: any = {};
     if (search) {
+      const safeSearch = escapeRegex(search);
       filter.$or = [
-        { title: { $regex: search, $options: "i" } },
-        { description: { $regex: search, $options: "i" } },
+        { title: { $regex: safeSearch, $options: "i" } },
+        { description: { $regex: safeSearch, $options: "i" } },
       ];
     }
     if (seller) filter.sellerId = seller;

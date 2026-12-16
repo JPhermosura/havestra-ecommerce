@@ -3,30 +3,7 @@ import type { ChangeEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import axios from "axios";
-import { Toaster, toast } from "sonner";
-import {
-  ArrowLeft,
-  Package,
-  ShoppingCart,
-  DollarSign,
-  Star,
-  Truck,
-  Settings,
-  User,
-  Plus,
-  TrendingUp,
-  Home,
-  BarChart3,
-  Edit,
-  Trash2,
-  Eye,
-  EyeOff,
-  MessageSquare,
-  Search,
-  Filter,
-  ChevronRight,
-  Calendar,
-} from "lucide-react";
+import { toast } from "sonner";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -36,6 +13,7 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import BackIconButton from "@/components/BackIconButton";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -56,6 +34,23 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import DashboardStatCard from "@/components/DashboardStatCard";
+import {
+  AlertTriangle,
+  Boxes,
+  Calendar,
+  CheckCircle,
+  ClipboardList,
+  Clock,
+  DollarSign,
+  Package,
+  Plus,
+  Star,
+  Truck,
+  TrendingUp,
+  Users,
+  Wallet,
+  XCircle,
+} from "lucide-react";
 import VerificationStatusBanner from "@/components/VerificationStatusBanner";
 import {
   Select,
@@ -66,9 +61,6 @@ import {
 } from "@/components/ui/select";
 import { useAuth } from "@/contexts/AuthContext";
 import Profile from "@/pages/Profile";
-import BrandWatermark from "@/components/BrandWatermark";
-import BrandMark from "@/components/BrandMark";
-import { isValidFutureHarvestDate } from "@/lib/reservationValidation";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -172,6 +164,12 @@ export default function SellerDashboard() {
   const [stockDrafts, setStockDrafts] = useState<Record<string, string>>({});
   const [orders, setOrders] = useState<any[]>([]);
   const [reviews, setReviews] = useState<any[]>([]);
+  const [reviewReplyDrafts, setReviewReplyDrafts] = useState<
+    Record<string, string>
+  >({});
+  const [savingReviewReplyId, setSavingReviewReplyId] = useState<string | null>(
+    null
+  );
   const [deliveries, setDeliveries] = useState<any[]>([]);
   const [isReviewsLoading, setIsReviewsLoading] = useState(false);
   const [isDeliveriesLoading, setIsDeliveriesLoading] = useState(false);
@@ -244,7 +242,8 @@ export default function SellerDashboard() {
 
   const getAuthHeader = () => {
     const token =
-      localStorage.getItem("token") || localStorage.getItem("ecommerce_token");
+      sessionStorage.getItem("token") ||
+      sessionStorage.getItem("ecommerce_token");
     return { Authorization: `Bearer ${token}` };
   };
 
@@ -280,20 +279,6 @@ export default function SellerDashboard() {
     const stock = Number(rawStock);
     if (!Number.isSafeInteger(stock) || stock < 0) {
       toast.error("Stock must be a non-negative whole number.");
-      return;
-    }
-    if (
-      productForm.availability === "pre-order" &&
-      !isValidFutureHarvestDate(productForm.harvestDate)
-    ) {
-      toast.error("Choose a valid harvest date for this pre-order.");
-      return;
-    }
-    if (
-      productForm.harvestDate &&
-      !isValidFutureHarvestDate(productForm.harvestDate)
-    ) {
-      toast.error("Harvest date cannot be in the past.");
       return;
     }
     try {
@@ -411,6 +396,37 @@ export default function SellerDashboard() {
       toast.error(
         error?.response?.data?.error || "Unable to update the reservation."
       );
+    }
+  };
+
+  const handleSaveReviewReply = async (review: any) => {
+    const reply =
+      reviewReplyDrafts[review._id] ?? review.sellerResponse?.comment ?? "";
+    if (!reply.trim()) {
+      toast.error("Write a reply before submitting.");
+      return;
+    }
+
+    setSavingReviewReplyId(review._id);
+    try {
+      const response = await axios.post(
+        "/api/reviews/reply",
+        { reviewId: review._id, reply: reply.trim() },
+        { headers: getAuthHeader() }
+      );
+      setReviews(current =>
+        current.map(item => (item._id === review._id ? response.data : item))
+      );
+      toast.success("Review reply saved.");
+    } catch (error) {
+      const message =
+        axios.isAxiosError(error) &&
+        typeof error.response?.data?.error === "string"
+          ? error.response.data.error
+          : undefined;
+      toast.error(message || "Unable to save your review reply.");
+    } finally {
+      setSavingReviewReplyId(null);
     }
   };
 
@@ -642,28 +658,32 @@ export default function SellerDashboard() {
   const renderStatCards = () => {
     const statCards = [
       {
-        IconComponent: Package,
         title: "Total Products",
         value: displaySellerMetric(sellerStats.totalProducts),
+        description: "Products in your store",
+        icon: Package,
         route: "/seller/products",
       },
       {
-        IconComponent: ShoppingCart,
         title: "Total Orders",
         value: displaySellerMetric(sellerStats.totalOrders),
+        description: "All non-cancelled orders",
+        icon: ClipboardList,
         route: "/seller/orders",
       },
       {
-        IconComponent: ShoppingCart,
         title: "Pending Orders",
         value: displaySellerMetric(sellerStats.pendingOrders),
+        description: "Awaiting fulfillment",
+        icon: Clock,
         route: "/seller/orders?status=Pending",
         filterStatus: "Pending",
       },
       {
-        IconComponent: TrendingUp,
         title: "Total Sales",
         value: displaySellerMetric(formatPeso(sellerStats.totalSales ?? 0)),
+        description: "Revenue from delivered orders",
+        icon: TrendingUp,
         route: "/seller/analytics",
       },
     ];
@@ -675,7 +695,8 @@ export default function SellerDashboard() {
             key={card.title}
             title={card.title}
             value={card.value}
-            IconComponent={card.IconComponent}
+            description={card.description}
+            icon={card.icon}
             onClick={() => {
               setFilterStatus(card.filterStatus || "all");
               setOrderSearchTerm("");
@@ -897,6 +918,7 @@ export default function SellerDashboard() {
             retryAllowed={sellerVerification.retryAllowed}
             submittedAt={sellerVerification.submittedAt}
             heading="Seller verification"
+            hideIcon
             onRetry={
               sellerVerification.status === "rejected" &&
               sellerVerification.retryAllowed
@@ -947,32 +969,43 @@ export default function SellerDashboard() {
               Live delivery status across your orders.
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             {[
               {
                 label: "Pending",
                 value: displaySellerMetric(sellerStats.pendingOrders),
+                description: "Awaiting fulfillment",
+                icon: Clock,
                 status: "Pending",
               },
               {
                 label: "In Transit",
                 value: displaySellerMetric(sellerStats.inTransitOrders),
+                description: "On the way to buyers",
+                icon: Truck,
                 status: "In Transit",
               },
               {
                 label: "Delivered",
                 value: displaySellerMetric(sellerStats.deliveredOrders),
+                description: "Completed orders",
+                icon: CheckCircle,
                 status: "Delivered",
               },
               {
                 label: "Cancelled",
                 value: displaySellerMetric(sellerStats.cancelledOrders),
+                description: "Cancelled orders",
+                icon: XCircle,
                 status: "Cancelled",
               },
             ].map(status => (
-              <button
+              <DashboardStatCard
                 key={status.label}
-                type="button"
+                title={status.label}
+                value={status.value}
+                description={status.description}
+                icon={status.icon}
                 onClick={() => {
                   setFilterStatus(status.status);
                   setOrderSearchTerm("");
@@ -980,15 +1013,7 @@ export default function SellerDashboard() {
                     `/seller/orders?status=${encodeURIComponent(status.status)}`
                   );
                 }}
-                className="rounded-xl border border-emerald-100 bg-[#F7F9F5] p-3 text-left transition-colors hover:border-[#16834A]/40 hover:bg-emerald-50"
-              >
-                <span className="block text-xs font-medium text-slate-500 sm:text-sm">
-                  {status.label}
-                </span>
-                <span className="mt-1 block text-xl font-bold text-[#16834A] sm:text-2xl">
-                  {status.value}
-                </span>
-              </button>
+              />
             ))}
           </div>
         </section>
@@ -1001,29 +1026,53 @@ export default function SellerDashboard() {
               Common tools for managing your farm store.
             </p>
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
             {[
               {
                 label: "Add Product",
+                description: "Create a new farm listing",
                 icon: Plus,
                 route: "/seller/add-product",
               },
               {
                 label: "Manage Products",
+                description: "Review listings and availability",
                 icon: Package,
                 route: "/seller/products",
               },
               {
                 label: "Manage Orders",
-                icon: ShoppingCart,
+                description: "Process incoming orders",
+                icon: ClipboardList,
                 route: "/seller/orders",
               },
               {
                 label: "Manage Reservations",
+                description: "Respond to harvest reservations",
                 icon: Calendar,
                 route: "/seller/reservations",
               },
-            ].map(action => (
+              {
+                label: "Inventory Overview",
+                description: "Review current stock levels",
+                icon: Boxes,
+                route: "/seller/inventory",
+              },
+              {
+                label: "Manage Deliveries",
+                description: "Track shipment progress",
+                icon: Truck,
+                route: "/seller/deliveries",
+              },
+              {
+                label: "View Wallet",
+                description: "Review sales ledger totals",
+                icon: Wallet,
+                route: "/seller/wallet",
+              },
+            ].map(action => {
+              const Icon = action.icon;
+              return (
               <button
                 key={action.label}
                 type="button"
@@ -1034,22 +1083,38 @@ export default function SellerDashboard() {
                   }
                   navigate(action.route);
                 }}
-                className="dashboard-card flex min-h-14 items-center gap-3 rounded-xl border border-emerald-100 bg-white px-4 py-3 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                className="dashboard-card dashboard-action-card min-h-24 justify-start sm:min-h-28"
               >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-[#16834A]">
-                  <action.icon className="h-4 w-4" />
-                </span>
-                <span className="font-semibold text-slate-900">
-                  {action.label}
+                <span className="flex items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 shadow-sm sm:h-10 sm:w-10"
+                  >
+                    <Icon
+                      aria-hidden="true"
+                      className="dashboard-card-icon h-4 w-4 text-white sm:h-5 sm:w-5"
+                    />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold leading-snug text-emerald-950 sm:text-base">
+                      {action.label}
+                    </span>
+                    <span className="mt-2 block text-xs text-slate-500">
+                      {action.description}
+                    </span>
+                  </span>
                 </span>
               </button>
-            ))}
+              );
+            })}
           </div>
         </section>
-        <section className="flex flex-col gap-3 rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <section className="dashboard-card flex flex-col gap-3 rounded-2xl border border-emerald-100 bg-gradient-to-br from-white to-emerald-50 p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-4">
           <div>
-            <h2 className="font-semibold text-slate-900">Customer reviews</h2>
-            <p className="mt-1 text-sm text-slate-500">
+            <h2 className="text-sm font-semibold text-emerald-950 sm:text-base">
+              Customer reviews
+            </h2>
+            <p className="mt-2 text-xs text-slate-500">
               Read and respond to feedback on your products.
             </p>
           </div>
@@ -1059,7 +1124,10 @@ export default function SellerDashboard() {
             onClick={() => navigate("/seller/reviews")}
             className="shrink-0 border-emerald-200 text-emerald-800 hover:bg-emerald-50"
           >
-            <Star className="mr-2 h-4 w-4" />
+            <Star
+              aria-hidden="true"
+              className="dashboard-card-icon mr-2 h-4 w-4"
+            />
             View reviews
           </Button>
         </section>
@@ -1113,42 +1181,48 @@ export default function SellerDashboard() {
           </div>
         ) : (
           <>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
               {[
                 {
                   label: "Total delivered sales",
                   value: formatPeso(sellerStats.totalSales ?? 0),
+                  description: "Revenue from completed deliveries",
+                  icon: TrendingUp,
                 },
                 {
                   label: "Sales (last 7 days)",
                   value: formatPeso(
                     revenueHistory.reduce((sum, day) => sum + day.revenue, 0)
                   ),
+                  description: "Revenue over the past week",
+                  icon: Calendar,
                 },
                 {
                   label: "Customers",
                   value: customerMetrics?.totalCustomers ?? 0,
+                  description: "Buyers who ordered from your store",
+                  icon: Users,
                 },
                 {
                   label: "Average order value",
                   value: formatPeso(customerMetrics?.averageOrderValue ?? 0),
+                  description: "Average value per order",
+                  icon: DollarSign,
                 },
                 {
                   label: "Average rating",
                   value: `${(customerMetrics?.averageRating ?? 0).toFixed(1)} / 5`,
+                  description: "Average customer review score",
+                  icon: Star,
                 },
               ].map(metric => (
-                <article
+                <DashboardStatCard
                   key={metric.label}
-                  className="dashboard-card bg-white p-4 sm:p-5"
-                >
-                  <p className="text-sm font-medium text-slate-500">
-                    {metric.label}
-                  </p>
-                  <p className="mt-2 text-2xl font-bold text-emerald-950">
-                    {metric.value}
-                  </p>
-                </article>
+                  title={metric.label}
+                  value={metric.value}
+                  description={metric.description}
+                  icon={metric.icon}
+                />
               ))}
             </div>
 
@@ -1259,17 +1333,12 @@ export default function SellerDashboard() {
             payouts or withdrawals.
           </p>
         </div>
-        <div className="dashboard-card bg-white p-5 sm:p-6">
-          <p className="text-sm font-medium text-slate-500">
-            Order value shown in this ledger
-          </p>
-          <p className="mt-2 text-3xl font-bold text-emerald-900">
-            {formatPeso(orderValue)}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            This is not a withdrawable wallet balance.
-          </p>
-        </div>
+        <DashboardStatCard
+          title="Order value shown in this ledger"
+          value={formatPeso(orderValue)}
+          description="This is not a withdrawable wallet balance."
+          icon={Wallet}
+        />
         <section className="dashboard-card overflow-hidden bg-white">
           <div className="border-b border-slate-100 px-4 py-4 sm:px-6">
             <h3 className="font-semibold text-slate-900">Order activity</h3>
@@ -1672,14 +1741,13 @@ export default function SellerDashboard() {
         </div>
 
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <div>
             <Input
               value={productSearchTerm}
               onChange={event => setProductSearchTerm(event.target.value)}
               placeholder="Search products by name or category"
               aria-label="Search products"
-              className="bg-white pl-9"
+              className="bg-white"
             />
           </div>
           <Select
@@ -1865,9 +1933,10 @@ export default function SellerDashboard() {
                             size="sm"
                             aria-label={`Edit ${product.name}`}
                             title="Edit product"
+                            className="h-8 px-2 text-xs"
                             onClick={() => handleEditProduct(product)}
                           >
-                            <Edit className="h-4 w-4" />
+                            Edit
                           </Button>
                           <Button
                             type="button"
@@ -1883,16 +1952,13 @@ export default function SellerDashboard() {
                                 ? "Activate listing"
                                 : "Deactivate listing"
                             }
+                            className="h-8 px-2 text-xs"
                             onClick={() =>
                               void handleToggleProductActive(product)
                             }
                             disabled={isTogglingProductId === product._id}
                           >
-                            {product.isActive === false ? (
-                              <Eye className="h-4 w-4 text-emerald-700" />
-                            ) : (
-                              <EyeOff className="h-4 w-4 text-slate-600" />
-                            )}
+                            {product.isActive === false ? "Activate" : "Deactivate"}
                           </Button>
                           <Button
                             type="button"
@@ -1900,10 +1966,11 @@ export default function SellerDashboard() {
                             size="sm"
                             aria-label={`Delete ${product.name}`}
                             title="Delete product"
+                            className="h-8 px-2 text-xs text-red-700"
                             onClick={() => handleDeleteProduct(product._id)}
                             disabled={isDeletingProduct}
                           >
-                            <Trash2 className="h-4 w-4 text-red-600" />
+                            Delete
                           </Button>
                         </div>
                       </td>
@@ -1915,7 +1982,6 @@ export default function SellerDashboard() {
           </div>
         ) : (
           <div className="rounded-xl border border-slate-200 bg-white py-12 text-center">
-            <Package className="mx-auto mb-3 h-12 w-12 text-slate-300" />
             <p className="text-slate-700">
               {products.length > 0
                 ? "No products match your search or filter."
@@ -1935,20 +2001,31 @@ export default function SellerDashboard() {
 
   const renderInventoryOverview = () => {
     const inventoryCards = [
-      { label: "Total Products", value: products.length },
+      {
+        label: "Total Products",
+        value: products.length,
+        description: "Items in your current inventory",
+        icon: Package,
+      },
       {
         label: "In Stock",
         value: products.filter(product => Number(product.stock) > 0).length,
+        description: "Available to fulfill",
+        icon: Boxes,
       },
       {
         label: "Low Stock",
         value: products.filter(
           product => Number(product.stock) > 0 && Number(product.stock) <= 5
         ).length,
+        description: "Consider restocking soon",
+        icon: AlertTriangle,
       },
       {
         label: "Out of Stock",
         value: products.filter(product => Number(product.stock) <= 0).length,
+        description: "Currently unavailable",
+        icon: XCircle,
       },
     ];
 
@@ -1963,17 +2040,15 @@ export default function SellerDashboard() {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {inventoryCards.map(card => (
-            <article
+            <DashboardStatCard
               key={card.label}
-              className="dashboard-card rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm"
-            >
-              <p className="text-sm font-medium text-slate-500">{card.label}</p>
-              <p className="mt-2 text-2xl font-bold text-emerald-900">
-                {card.value}
-              </p>
-            </article>
+              title={card.label}
+              value={card.value}
+              description={card.description}
+              icon={card.icon}
+            />
           ))}
         </div>
 
@@ -2063,14 +2138,13 @@ export default function SellerDashboard() {
         </div>
 
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <div>
             <Input
               value={orderSearchTerm}
               onChange={event => setOrderSearchTerm(event.target.value)}
               placeholder="Search order ID, buyer, or your products"
               aria-label="Search orders"
-              className="bg-white pl-9"
+              className="bg-white"
             />
           </div>
           <Select
@@ -2117,7 +2191,7 @@ export default function SellerDashboard() {
             </Button>
           </div>
         ) : filteredOrders.length > 0 ? (
-          <Card className="overflow-hidden border-0 shadow-lg">
+          <Card className="dashboard-card overflow-hidden rounded-2xl border-emerald-100 bg-gradient-to-br from-white to-emerald-50 shadow-sm">
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader className="bg-slate-50">
@@ -2355,7 +2429,10 @@ export default function SellerDashboard() {
       ) : reviews.length > 0 ? (
         <div className="grid gap-4 md:grid-cols-2">
           {reviews.map(review => (
-            <Card key={review._id} className="border-slate-200 shadow-sm">
+            <Card
+              key={review._id}
+              className="dashboard-card rounded-2xl border-emerald-100 bg-gradient-to-br from-white to-emerald-50 shadow-sm"
+            >
               <CardHeader>
                 <CardTitle className="text-lg">
                   {review.product?.name || review.productName || "Product"}
@@ -2375,18 +2452,54 @@ export default function SellerDashboard() {
                 <p className="text-slate-700">
                   {review.comment || "No comment provided."}
                 </p>
-                {review.reply ? (
+                {review.sellerResponse?.comment ? (
                   <div className="rounded-2xl bg-slate-50 p-4 text-slate-700">
                     <p className="text-sm font-medium text-slate-900">
                       Your reply
                     </p>
-                    <p>{review.reply}</p>
+                    <p>{review.sellerResponse.comment}</p>
                   </div>
                 ) : (
                   <div className="rounded-2xl bg-slate-50 p-4 text-slate-700">
                     <p className="text-sm text-slate-500">No reply yet.</p>
                   </div>
                 )}
+                <div className="space-y-2">
+                  <Label htmlFor={`review-reply-${review._id}`}>
+                    {review.sellerResponse?.comment
+                      ? "Update your reply"
+                      : "Reply to this review"}
+                  </Label>
+                  <Textarea
+                    id={`review-reply-${review._id}`}
+                    value={
+                      reviewReplyDrafts[review._id] ??
+                      review.sellerResponse?.comment ??
+                      ""
+                    }
+                    maxLength={2000}
+                    onChange={event =>
+                      setReviewReplyDrafts(current => ({
+                        ...current,
+                        [review._id]: event.target.value,
+                      }))
+                    }
+                    placeholder="Write a thoughtful reply..."
+                    className="min-h-24 bg-white"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={savingReviewReplyId !== null}
+                    onClick={() => void handleSaveReviewReply(review)}
+                  >
+                    {savingReviewReplyId === review._id
+                      ? "Saving..."
+                      : review.sellerResponse?.comment
+                        ? "Update reply"
+                        : "Send reply"}
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           ))}
@@ -2457,7 +2570,10 @@ export default function SellerDashboard() {
         ) : normDeliveries.length > 0 ? (
           <div className="space-y-6">
             {normDeliveries.map(order => (
-              <Card key={order._id || order.id} className="border">
+              <Card
+                key={order._id || order.id}
+                className="dashboard-card rounded-2xl border-emerald-100 bg-gradient-to-br from-white to-emerald-50 shadow-sm"
+              >
                 <CardHeader>
                   <CardTitle>
                     Order #
@@ -2466,20 +2582,20 @@ export default function SellerDashboard() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="mb-3 flex items-center justify-between">
-                    <div>
+                  <div className="mb-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="min-w-0 break-words">
                       <p className="text-sm text-slate-500">Tracking Number</p>
                       <p className="font-semibold">
                         {order.trackingNumber || "N/A"}
                       </p>
                     </div>
-                    <div>
+                    <div className="min-w-0 break-words">
                       <p className="text-sm text-slate-500">Courier</p>
                       <p className="font-semibold">
                         {order.courier || "Havestra Delivery"}
                       </p>
                     </div>
-                    <div className="text-right">
+                    <div className="min-w-0 break-words sm:text-right">
                       <p className="text-sm text-slate-500">Current Status</p>
                       <p className="font-semibold">
                         {order.deliveryStatus || order.status}
@@ -2525,7 +2641,7 @@ export default function SellerDashboard() {
                     })}
                   </div>
 
-                  <div className="mt-4 flex gap-2">
+                  <div className="mt-4 flex flex-wrap gap-2">
                     <Button onClick={() => navigate(`/seller/orders`)}>
                       View Orders
                     </Button>
@@ -2618,7 +2734,7 @@ export default function SellerDashboard() {
           No product reservations yet.
         </div>
       ) : (
-        <Card className="overflow-hidden border-0 shadow-lg">
+        <Card className="dashboard-card overflow-hidden rounded-2xl border-emerald-100 bg-gradient-to-br from-white to-emerald-50 shadow-sm">
           <div className="overflow-x-auto">
             <Table>
               <TableHeader className="bg-slate-50">
@@ -2737,8 +2853,6 @@ export default function SellerDashboard() {
 
   return (
     <div className="dashboard-surface relative isolate min-h-screen">
-      <BrandWatermark />
-      <Toaster position="top-right" />
       <AlertDialog
         open={confirmOpen}
         onOpenChange={open => setConfirmOpen(open)}
@@ -2769,9 +2883,6 @@ export default function SellerDashboard() {
           <div className="flex items-center justify-between gap-2 sm:gap-6">
             <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow-lg">
-                  <BrandMark className="h-6 w-6" />
-                </div>
                 <div className="min-w-0">
                   <h1 className="text-lg font-bold text-emerald-900 sm:text-xl">
                     Havestra
@@ -2789,9 +2900,10 @@ export default function SellerDashboard() {
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
-                      className="w-11 h-11 rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-lg hover:shadow-xl transition-all hover:scale-105 active:scale-95 duration-200"
+                      aria-label="Open account menu"
+                      className="min-h-11 rounded-full bg-emerald-700 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-800"
                     >
-                      <User className="h-5 w-5" />
+                      Account
                     </button>
                   </DropdownMenuTrigger>
 
@@ -2833,15 +2945,11 @@ export default function SellerDashboard() {
       {/* Main Content */}
       <main className="relative z-10 mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         {activeTab !== "dashboard" && (
-          <Button
-            type="button"
-            variant="outline"
+          <BackIconButton
+            label="Back to Seller Dashboard"
             onClick={() => navigate("/seller/dashboard")}
-            className="mb-5 border-emerald-200 text-emerald-800 transition-colors hover:bg-emerald-50"
-          >
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Seller Dashboard
-          </Button>
+            className="mb-5"
+          />
         )}
         {renderViews[activeTab]?.()}
       </main>

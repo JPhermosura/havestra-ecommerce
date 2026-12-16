@@ -21,11 +21,27 @@ function authHeader() {
   };
 }
 
-function createApp(role: "buyer" | "seller" = "buyer") {
+function createApp(
+  role: "buyer" | "seller" = "buyer",
+  sellerStatus: Record<string, unknown> = {}
+) {
   const app = express();
   app.use(express.json());
   app.use("/api/reservations", reservationRouter);
-  const user = { _id: userId, role, name: "Test User", phone: "09123456789" };
+  const user = {
+    _id: userId,
+    role,
+    name: "Test User",
+    phone: "09123456789",
+    ...(role === "seller"
+      ? {
+          isIdVerified: true,
+          idVerificationStatus: "verified",
+          isSellerApproved: true,
+          ...sellerStatus,
+        }
+      : {}),
+  };
   vi.spyOn(UserModel, "findById").mockReturnValue({
     select: vi.fn().mockResolvedValue(user),
   } as never);
@@ -212,6 +228,33 @@ describe("product reservation API", () => {
       .set(authHeader())
       .send({ status: "cancelled" });
     expect(invalidStatus.status).toBe(400);
+  });
+
+  it("blocks pending and rejected sellers from accepting reservations", async () => {
+    const findOneAndUpdate = vi.spyOn(ReservationModel, "findOneAndUpdate");
+
+    for (const sellerStatus of [
+      {
+        isIdVerified: false,
+        idVerificationStatus: "pending_review",
+        isSellerApproved: false,
+      },
+      {
+        isIdVerified: false,
+        idVerificationStatus: "rejected",
+        isSellerApproved: false,
+      },
+    ]) {
+      const response = await request(createApp("seller", sellerStatus))
+        .patch(`/api/reservations/${reservationId}/status`)
+        .set(authHeader())
+        .send({ status: "accepted" });
+
+      expect(response.status).toBe(403);
+      expect(response.body.error).toMatch(/verification|approved/i);
+    }
+
+    expect(findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it("releases reserved quantity when a seller rejects a pending reservation", async () => {

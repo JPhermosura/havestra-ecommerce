@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { useRoute, useLocation } from "wouter";
-import { Star, Heart, ShoppingCart, Loader2, Check } from "lucide-react";
+import { Star, ShoppingCart, Loader2 } from "lucide-react";
 import {
   getProductById,
   getProductReviews,
@@ -13,7 +13,6 @@ import {
 } from "@/services/productService";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/contexts/CartContext";
-import { useWishlist } from "@/contexts/WishlistContext";
 import { Button } from "@/components/ui/button";
 import { resolveProductImageUrl, placeholderImage } from "@/lib/utils";
 import { getAvailableHarvestQuantity } from "@/lib/reservationValidation";
@@ -55,7 +54,6 @@ export default function ProductDetail() {
   const [isReserving, setIsReserving] = useState(false);
   const { user } = useAuth();
   const { addToCart } = useCart();
-  const { isInWishlist, addToWishlist, removeFromWishlist } = useWishlist();
 
   useEffect(() => {
     const loadProduct = async () => {
@@ -78,6 +76,16 @@ export default function ProductDetail() {
 
     loadProduct();
   }, [match, params?.id, navigate]);
+
+  useEffect(() => {
+    if (!product?.id || user?.role !== "buyer") return;
+    void axios.post(`/api/buyer/history/${product.id}`).catch(error => {
+      console.warn(
+        "[BrowsingHistory] Could not record product view",
+        error instanceof Error ? error.name : "Error"
+      );
+    });
+  }, [product?.id, user?.role]);
 
   useEffect(() => {
     const loadProductDetails = async () => {
@@ -167,7 +175,6 @@ export default function ProductDetail() {
   const images = (product.images || [product.image]).map(src =>
     resolveProductImageUrl(src)
   );
-  const inWishlist = isInWishlist(product.id);
   const discountedOriginalPrice =
     typeof product.originalPrice === "number" &&
     product.originalPrice > product.price
@@ -279,16 +286,6 @@ export default function ProductDetail() {
       );
     } finally {
       setIsReserving(false);
-    }
-  };
-
-  const handleWishlistToggle = () => {
-    if (inWishlist) {
-      removeFromWishlist(product.id);
-      toast.success("Removed from wishlist");
-    } else {
-      addToWishlist(product.id);
-      toast.success("Added to wishlist");
     }
   };
 
@@ -549,7 +546,7 @@ export default function ProductDetail() {
 
               <p className="text-sm text-gray-600">
                 {product.stock > 10
-                  ? "In Stock - Free Shipping"
+                  ? "In Stock"
                   : product.stock > 0
                     ? `Only ${product.stock} left in stock`
                     : "Out of Stock"}
@@ -698,52 +695,9 @@ export default function ProductDetail() {
                     </Button>
                   </>
                 )}
-                <Button
-                  onClick={handleWishlistToggle}
-                  className={`px-6 py-3 rounded-lg font-medium transition-all duration-200 flex items-center gap-2 ${
-                    inWishlist
-                      ? "bg-red-100 text-red-600 hover:bg-red-200"
-                      : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-                  }`}
-                >
-                  <Heart
-                    size={20}
-                    fill={inWishlist ? "currentColor" : "none"}
-                  />
-                </Button>
               </div>
             </div>
 
-            {/* Shipping Info */}
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 space-y-2">
-              <div className="flex items-start gap-3">
-                <Check
-                  className="text-blue-600 flex-shrink-0 mt-0.5"
-                  size={18}
-                />
-                <p className="text-sm text-blue-900">
-                  <strong>Free Shipping</strong> at checkout
-                </p>
-              </div>
-              <div className="flex items-start gap-3">
-                <Check
-                  className="text-blue-600 flex-shrink-0 mt-0.5"
-                  size={18}
-                />
-                <p className="text-sm text-blue-900">
-                  <strong>30-Day Returns</strong> - Money back guarantee
-                </p>
-              </div>
-              <div className="flex items-start gap-3">
-                <Check
-                  className="text-blue-600 flex-shrink-0 mt-0.5"
-                  size={18}
-                />
-                <p className="text-sm text-blue-900">
-                  <strong>Secure Checkout</strong> - 100% secure payment
-                </p>
-              </div>
-            </div>
           </div>
         </div>
 

@@ -2,25 +2,10 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Lock, Loader2, Eye, Phone } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { getLoginDestination } from "@/contexts/authSession";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-
-function normalizeRole(role: any): "buyer" | "seller" | "admin" {
-  const rawRole = String(role ?? "buyer")
-    .trim()
-    .toLowerCase();
-  if (rawRole === "seller" || rawRole === "buyer" || rawRole === "admin") {
-    return rawRole as "buyer" | "seller" | "admin";
-  }
-  return "buyer";
-}
-
-function getDashboardPath(role?: "buyer" | "seller" | "admin") {
-  if (role === "seller") return "/seller/dashboard";
-  if (role === "admin") return "/admin";
-  return "/buyer";
-}
 
 export default function Login() {
   const [phone, setPhone] = useState("");
@@ -61,20 +46,15 @@ export default function Login() {
     setErrors({}); // Clear any previous errors
 
     try {
-      console.debug("[Login] submitting", { phone });
       const user = await login(phone, password);
-      const destination = getDashboardPath(user.role);
-      console.debug(
-        "[Login] login successful, redirecting to",
-        destination,
-        "userRole:",
-        user.role
+      const destination = getLoginDestination(
+        user.role,
+        location,
+        window.location.search
       );
       toast.success(`Welcome back, ${user.name}!`);
       window.setTimeout(() => navigate(destination, { replace: true }), 0);
     } catch (error: any) {
-      console.error("Login error:", error);
-
       // Handle different types of errors
       const errorMessage = error.message || "Login failed";
 
@@ -93,24 +73,12 @@ export default function Login() {
   };
 
   useEffect(() => {
-    const destination = getDashboardPath(user?.role);
-    const effectiveIsAuthenticated = isAuthenticated;
-    console.debug(
-      "[Login] location",
+    const destination = getLoginDestination(
+      user?.role ?? "buyer",
       location,
-      "user",
-      user?.email,
-      "role",
-      user?.role,
-      "effectiveIsAuthenticated",
-      effectiveIsAuthenticated,
-      "isAuthenticated",
-      isAuthenticated,
-      "isLoading",
-      isLoading,
-      "redirectTo",
-      destination
+      window.location.search
     );
+    const effectiveIsAuthenticated = isAuthenticated;
     if (isLoading) return;
     if (!effectiveIsAuthenticated) return;
     if (location.startsWith("/login") || location === "/") {
@@ -158,7 +126,10 @@ export default function Login() {
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Phone Number Field */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label
+                htmlFor="login-phone"
+                className="block text-sm font-medium text-gray-700 mb-2"
+              >
                 Phone Number
               </label>
               <div className="relative">
@@ -167,14 +138,14 @@ export default function Login() {
                   size={18}
                 />
                 <Input
+                  id="login-phone"
                   type="tel"
                   value={phone}
                   onChange={e => {
                     setPhone(e.target.value);
                     if (errors.phone) setErrors({ ...errors, phone: "" });
                   }}
-                  placeholder="09171234567"
-                  className="pl-10 w-full border-gray-200 focus:ring-emerald-500 focus:border-emerald-500"
+                  className="h-11 pl-10 w-full border-gray-200 focus:ring-emerald-500 focus:border-emerald-500"
                 />
               </div>
               {errors.phone && (
@@ -184,7 +155,10 @@ export default function Login() {
 
             {/* Password Field */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label
+                htmlFor="login-password"
+                className="block text-sm font-medium text-gray-700 mb-2"
+              >
                 Password
               </label>
               <div className="relative">
@@ -193,14 +167,14 @@ export default function Login() {
                   size={18}
                 />
                 <Input
+                  id="login-password"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={e => {
                     setPassword(e.target.value);
                     if (errors.password) setErrors({ ...errors, password: "" });
                   }}
-                  placeholder="••••••••"
-                  className="pl-10 pr-10 w-full border-gray-200 focus:ring-emerald-500 focus:border-emerald-500"
+                  className="h-11 pl-10 pr-10 w-full border-gray-200 focus:ring-emerald-500 focus:border-emerald-500"
                 />
                 <button
                   type="button"

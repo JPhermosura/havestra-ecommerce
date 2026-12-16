@@ -99,7 +99,6 @@ export default function AdminOrders() {
     <div className="min-h-screen bg-slate-50 p-4 py-6 sm:p-8">
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <h1 className="text-2xl font-bold">Order Management</h1>
           <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:items-center">
             <Input
               className="w-full sm:w-64"

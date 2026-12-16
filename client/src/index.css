@@ -3,6 +3,10 @@
 
 @custom-variant dark (&:is(.dark *));
 
+.role-iconless svg.lucide:not(.role-back-arrow):not(.dashboard-card-icon) {
+  display: none !important;
+}
+
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -336,6 +340,10 @@
   .dashboard-card {
     @apply rounded-2xl border border-emerald-100/80 shadow-sm transition duration-200 ease-out;
     animation: dashboard-card-enter 360ms ease-out both;
+  }
+
+  .dashboard-action-card {
+    @apply flex h-full flex-col justify-center rounded-2xl border border-emerald-100 bg-gradient-to-br from-white to-emerald-50 p-3 text-left shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 sm:p-4;
   }
 
   .dashboard-surface {

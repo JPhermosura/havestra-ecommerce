@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import { OrderModel } from "../models/Order.js";
 import { ProductModel } from "../models/Product.js";
 import { UserModel } from "../models/User.js";
-import { requireAuth, requireRole, AuthRequest } from "../middleware/auth.js";
+import { requireAuth, requireRole, requireApprovedSellerOrAdmin, AuthRequest } from "../middleware/auth.js";
 import { nanoid } from "nanoid";
 import { publishNotifications } from "../services/notifications.js";
 import {
@@ -691,7 +691,7 @@ router.put("/:id/cancel", requireAuth, async (req: AuthRequest, res) => {
   return res.json(order);
 });
 
-router.put("/:id/status", requireAuth, async (req: AuthRequest, res) => {
+router.put("/:id/status", requireAuth, requireApprovedSellerOrAdmin, async (req: AuthRequest, res) => {
   const { status, trackingNumber, courier, estimatedDelivery } = req.body;
   if (!status) {
     return res.status(400).json({ error: "Status is required" });
@@ -860,7 +860,7 @@ router.put("/:id/status", requireAuth, async (req: AuthRequest, res) => {
 });
 
 // Add or update tracking entries separately
-router.patch("/:id/tracking", requireAuth, async (req: AuthRequest, res) => {
+router.patch("/:id/tracking", requireAuth, requireApprovedSellerOrAdmin, async (req: AuthRequest, res) => {
   const { deliveryStatus, note, timestamp, trackingNumber, courier } = req.body;
   const order = await OrderModel.findById(req.params.id);
   if (!order) {
