@@ -1,17 +1,61 @@
 import { describe, expect, it } from "vitest";
-import { resolveMongoUri } from "../utils/databaseConfig.js";
+import {
+  assertQaMongoConnection,
+  assertQaMongoUri,
+  resolveMongoUri,
+} from "../utils/databaseConfig.js";
 
 describe("database configuration", () => {
-  it("uses the local default only outside production", () => {
-    expect(resolveMongoUri({ NODE_ENV: "development" })).toBe(
-      "mongodb://127.0.0.1:27017/havestra"
+  it("requires the exact loopback QA database for development", () => {
+    const qaEnvironment = {
+      NODE_ENV: "development",
+      DATABASE_ENV: "qa",
+      MONGODB_URI: "mongodb://127.0.0.1:27017/havestra_qa",
+    };
+    expect(resolveMongoUri(qaEnvironment)).toBe(qaEnvironment.MONGODB_URI);
+    expect(() => resolveMongoUri({ NODE_ENV: "development" })).toThrow(
+      "Set DATABASE_ENV=qa before starting the development server."
     );
-    expect(
+    expect(() =>
       resolveMongoUri({
-        NODE_ENV: "development",
-        MONGO_URI: "mongodb://db.example/havestra",
+        ...qaEnvironment,
+        MONGO_URI: "mongodb://127.0.0.1:27017/havestra",
       })
-    ).toBe("mongodb://db.example/havestra");
+    ).toThrow("Configure only MONGODB_URI for the dedicated local QA database.");
+  });
+
+  it.each([
+    "mongodb://example.invalid:27017/havestra_qa",
+    "mongodb://127.0.0.1:27017/havestra",
+    "mongodb://127.0.0.1:27018/havestra_qa",
+    "mongodb+srv://127.0.0.1/havestra_qa",
+    "mongodb://127.0.0.1:27017/havestra_qa?dbName=havestra",
+  ])("rejects unsafe QA URI %s before connection", uri => {
+    expect(() => assertQaMongoUri(uri)).toThrow();
+  });
+
+  it("validates the established connection host, port, and database", () => {
+    expect(() =>
+      assertQaMongoConnection({
+        host: "127.0.0.1",
+        port: 27017,
+        name: "havestra_qa",
+      })
+    ).not.toThrow();
+    expect(() =>
+      assertQaMongoConnection({
+        host: "db.example",
+        port: 27017,
+        name: "havestra_qa",
+      })
+    ).toThrow();
+    expect(() =>
+      assertQaMongoConnection({
+        host: "127.0.0.1",
+        port: 27017,
+        name: "havestra",
+      })
+    ).toThrow();
   });
 
   it("requires a remote MONGODB_URI in production", () => {
@@ -36,5 +80,17 @@ describe("database configuration", () => {
         MONGODB_URI: "mongodb+srv://cluster.example/havestra",
       })
     ).toBe("mongodb+srv://cluster.example/havestra");
+    expect(() =>
+      resolveMongoUri({
+        NODE_ENV: "production",
+        MONGODB_URI: "mongodb+srv://cluster.example/other",
+      })
+    ).toThrow("Production MONGODB_URI must target database havestra.");
+    expect(() =>
+      resolveMongoUri({
+        NODE_ENV: "production",
+        MONGODB_URI: "mongodb+srv://cluster.example/havestra?dbName=other",
+      })
+    ).toThrow("Production MONGODB_URI must target database havestra.");
   });
 });

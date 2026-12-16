@@ -3,6 +3,7 @@
     "client/src/**/*",
     "shared/**/*",
     "server/**/*",
+    "scripts/**/*.ts",
     "client/src/types/**/*"
   ],
   "exclude": ["node_modules", "build", "dist", "**/*.test.ts"],

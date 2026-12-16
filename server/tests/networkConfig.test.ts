@@ -2,9 +2,22 @@ import cors from "cors";
 import express from "express";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
-import { createCorsOptions, resolveServerHost } from "../utils/networkConfig.js";
+import {
+  createCorsOptions,
+  isPrivateIPv4Address,
+  resolveServerHost,
+} from "../utils/networkConfig.js";
 
 describe("server network configuration", () => {
+  it("recognizes private IPv4 LAN addresses without accepting public or malformed addresses", () => {
+    expect(isPrivateIPv4Address("10.0.0.36")).toBe(true);
+    expect(isPrivateIPv4Address("172.31.5.10")).toBe(true);
+    expect(isPrivateIPv4Address("192.168.1.12")).toBe(true);
+    expect(isPrivateIPv4Address("8.8.8.8")).toBe(false);
+    expect(isPrivateIPv4Address("172.32.0.1")).toBe(false);
+    expect(isPrivateIPv4Address("10.0.0.999")).toBe(false);
+  });
+
   it("binds development to loopback and keeps production container binding", () => {
     expect(resolveServerHost({ NODE_ENV: "development" })).toBe("127.0.0.1");
     expect(resolveServerHost({ NODE_ENV: "production" })).toBe("0.0.0.0");

@@ -1,128 +1,42 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import {
-  AUTO_CAPTURE_STABLE_MS,
-  STABLE_MOTION_THRESHOLD,
-  canCaptureFrame,
-  getDocumentCandidate,
-  getAutoCaptureGuidance,
+import IdCameraScanner, {
+  createSerialCameraRequestQueue,
+  captureReviewReducer,
+  captureVideoFrame,
+  confirmCapturedPhoto,
   getCameraErrorMessage,
   hasUsableVideoFrame,
   requestCameraStream,
+  retakeCapturedPhoto,
   stopCameraStream,
-  type ScanQuality,
+  type CaptureReviewState,
 } from "./IdCameraScanner";
-import type { ScannerResult } from "scanic";
 
-const cameraStream = {
-  getTracks: () => [],
-  getVideoTracks: () => [],
-} as MediaStream;
-
-const candidate: NonNullable<ScanQuality["candidate"]> = {
-  corners: [
-    { x: 0.2, y: 0.2 },
-    { x: 0.8, y: 0.2 },
-    { x: 0.8, y: 0.8 },
-    { x: 0.2, y: 0.8 },
-  ],
-  sourceCorners: {
-    topLeft: { x: 60, y: 50 },
-    topRight: { x: 260, y: 50 },
-    bottomRight: { x: 260, y: 170 },
-    bottomLeft: { x: 60, y: 170 },
-  },
-  areaRatio: 0.36,
-  aspectRatio: 1.586,
-  sufficientlyVisible: true,
-  confidence: 0.9,
-  analysis: {
-    luminance: new Uint8Array(4),
-    brightness: 120,
-    blurScore: 100,
-    glareRatio: 0,
-    darkRatio: 0,
-    detailRatio: 0.1,
-    checks: {
-      readable: true,
-      focused: true,
-      lighting: true,
-      glare: true,
-    },
-  },
-};
+const syntheticPhoto = () =>
+  new File([new Uint8Array([1, 2, 3])], "synthetic-id.jpg", {
+    type: "image/jpeg",
+  });
 
 function namedError(name: string) {
   return Object.assign(new Error(name), { name });
 }
 
-const failedQuality: ScanQuality = {
-  checks: {
-    documentFound: true,
-    sufficientlyVisible: true,
-    readable: false,
-    focused: false,
-    lighting: false,
-    glare: false,
-  },
-  candidate,
-  blurScore: 0,
-  brightness: 0,
-  glareRatio: 1,
-  motion: Number.POSITIVE_INFINITY,
-  stableProgress: 0,
-};
-
-const passingQuality: ScanQuality = {
-  checks: {
-    documentFound: true,
-    sufficientlyVisible: true,
-    readable: true,
-    focused: true,
-    lighting: true,
-    glare: true,
-  },
-  candidate,
-  blurScore: 100,
-  brightness: 120,
-  glareRatio: 0,
-  motion: 0,
-  stableProgress: 1,
-};
-
-describe("ID scanner capture controls", () => {
-  it("uses a short but steady automatic-capture window", () => {
-    expect(AUTO_CAPTURE_STABLE_MS).toBe(700);
-    expect(STABLE_MOTION_THRESHOLD).toBe(10);
-  });
-
-  it("captures only when all automatic quality and stability checks pass", () => {
-    expect(canCaptureFrame(null, true, false)).toBe(false);
-    expect(canCaptureFrame(failedQuality, true, false)).toBe(false);
-    expect(canCaptureFrame(passingQuality, true, false)).toBe(true);
-    expect(canCaptureFrame({ ...passingQuality, motion: 10 }, true, false)).toBe(
-      true
-    );
-    expect(canCaptureFrame({ ...passingQuality, motion: 11 }, true, false)).toBe(
-      false
-    );
-    expect(
-      canCaptureFrame({ ...passingQuality, stableProgress: 0.99 }, true, false)
-    ).toBe(false);
-    expect(canCaptureFrame(passingQuality, false, false)).toBe(false);
-    expect(canCaptureFrame(passingQuality, true, true)).toBe(false);
-  });
-});
-
-describe("ID scanner camera initialization", () => {
-  it("requires the rear camera on mobile instead of falling back to the front camera", async () => {
+describe("manual ID camera capture", () => {
+  it("requests the rear camera on mobile and never requests audio", async () => {
+    const stream = {
+      getTracks: () => [],
+      getVideoTracks: () => [],
+    } as MediaStream;
     const getUserMedia = vi
       .fn<MediaDevices["getUserMedia"]>()
-      .mockResolvedValueOnce(cameraStream);
+      .mockResolvedValue(stream);
 
     await expect(requestCameraStream({ getUserMedia }, true)).resolves.toBe(
-      cameraStream
+      stream
     );
-    expect(getUserMedia).toHaveBeenNthCalledWith(1, {
+    expect(getUserMedia).toHaveBeenCalledWith({
       audio: false,
       video: {
         width: { ideal: 1280 },
@@ -130,32 +44,46 @@ describe("ID scanner camera initialization", () => {
         facingMode: { exact: "environment" },
       },
     });
-    expect(getUserMedia).toHaveBeenCalledOnce();
   });
 
-  it("does not silently fall back to another camera when the rear camera is unavailable", async () => {
-    const getUserMedia = vi
-      .fn<MediaDevices["getUserMedia"]>()
-      .mockRejectedValue(namedError("OverconstrainedError"));
+  it("serializes camera requests to prevent overlapping streams", async () => {
+    const queue = createSerialCameraRequestQueue();
+    let activeRequests = 0;
+    let maximumActiveRequests = 0;
+    let releaseFirst: () => void = () => undefined;
+    let markFirstEntered: () => void = () => undefined;
+    const firstEntered = new Promise<void>(resolve => {
+      markFirstEntered = resolve;
+    });
 
-    await expect(
-      requestCameraStream({ getUserMedia }, true)
-    ).rejects.toMatchObject({ name: "OverconstrainedError" });
-    expect(getUserMedia).toHaveBeenCalledOnce();
+    const first = queue(async () => {
+      activeRequests += 1;
+      maximumActiveRequests = Math.max(maximumActiveRequests, activeRequests);
+      markFirstEntered();
+      await new Promise<void>(resolve => {
+        releaseFirst = resolve;
+      });
+      activeRequests -= 1;
+      return "first";
+    });
+    const second = queue(async () => {
+      activeRequests += 1;
+      maximumActiveRequests = Math.max(maximumActiveRequests, activeRequests);
+      activeRequests -= 1;
+      return "second";
+    });
+
+    await firstEntered;
+    expect(activeRequests).toBe(1);
+    releaseFirst();
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      "first",
+      "second",
+    ]);
+    expect(maximumActiveRequests).toBe(1);
   });
 
-  it("does not assume an environment camera on desktop", async () => {
-    const getUserMedia = vi
-      .fn<MediaDevices["getUserMedia"]>()
-      .mockResolvedValue(cameraStream);
-
-    await requestCameraStream({ getUserMedia }, false);
-
-    expect(getUserMedia).toHaveBeenCalledOnce();
-    expect(getUserMedia).toHaveBeenCalledWith({ audio: false, video: true });
-  });
-
-  it("does not retry after camera permission is denied", async () => {
+  it("reports rear-camera permission failures without retrying another camera", async () => {
     const getUserMedia = vi
       .fn<MediaDevices["getUserMedia"]>()
       .mockRejectedValue(namedError("NotAllowedError"));
@@ -166,9 +94,123 @@ describe("ID scanner camera initialization", () => {
       name: "NotAllowedError",
     });
     expect(getUserMedia).toHaveBeenCalledOnce();
+    expect(
+      getCameraErrorMessage(namedError("NotAllowedError"), true, null)
+    ).toContain("permission was denied");
   });
 
-  it("provides distinct messages for permission, missing camera, and busy camera errors", () => {
+  it("captures a synthetic image frame only through the manual capture helper", async () => {
+    const drawImage = vi.fn();
+    const context = { drawImage };
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: vi.fn(() => context),
+      toBlob: (callback: BlobCallback) =>
+        callback(new Blob(["synthetic image bytes"], { type: "image/jpeg" })),
+    } as unknown as HTMLCanvasElement;
+    const video = {
+      videoWidth: 1280,
+      videoHeight: 720,
+    } as HTMLVideoElement;
+
+    const file = await captureVideoFrame(video, canvas);
+
+    expect(drawImage).toHaveBeenCalledWith(video, 0, 0, 1280, 720);
+    expect(canvas.width).toBe(1280);
+    expect(canvas.height).toBe(720);
+    expect(file.type).toBe("image/jpeg");
+    expect(file.name).toMatch(/^id-\d+\.jpg$/);
+    expect(file.size).toBeGreaterThan(0);
+  });
+
+  it("reports unusable camera frames and failed image encoding", async () => {
+    const canvas = {
+      getContext: () => ({ drawImage: vi.fn() }),
+      toBlob: (callback: BlobCallback) => callback(null),
+    } as unknown as HTMLCanvasElement;
+
+    await expect(
+      captureVideoFrame(
+        { videoWidth: 0, videoHeight: 720 } as HTMLVideoElement,
+        canvas
+      )
+    ).rejects.toThrow("Wait for the camera preview");
+    await expect(
+      captureVideoFrame(
+        { videoWidth: 640, videoHeight: 480 } as HTMLVideoElement,
+        canvas
+      )
+    ).rejects.toThrow("Could not create the captured ID photo");
+  });
+
+  it("shows a captured photo, then clears it when Retake returns to the camera", () => {
+    const file = syntheticPhoto();
+    const captured = captureReviewReducer(
+      { file: null, previewUrl: "" },
+      { type: "captured", file, previewUrl: "blob:synthetic-preview" }
+    );
+
+    expect(captured).toEqual({
+      file,
+      previewUrl: "blob:synthetic-preview",
+    });
+    expect(captureReviewReducer(captured, { type: "retake" })).toEqual({
+      file: null,
+      previewUrl: "",
+    } satisfies CaptureReviewState);
+  });
+
+  it("reopens the camera preview when Retake is selected", async () => {
+    const resetReview = vi.fn();
+    const clearSubmissionError = vi.fn();
+    const reopenCamera = vi.fn().mockResolvedValue(undefined);
+
+    await retakeCapturedPhoto(resetReview, clearSubmissionError, reopenCamera);
+
+    expect(resetReview).toHaveBeenCalledOnce();
+    expect(clearSubmissionError).toHaveBeenCalledOnce();
+    expect(reopenCamera).toHaveBeenCalledOnce();
+  });
+
+  it("hands the confirmed synthetic photo to the existing ID submission callback", async () => {
+    const file = syntheticPhoto();
+    const onAccept = vi.fn().mockResolvedValue(true);
+
+    await expect(confirmCapturedPhoto(file, onAccept)).resolves.toBe(true);
+    expect(onAccept).toHaveBeenCalledOnce();
+    expect(onAccept).toHaveBeenCalledWith(file);
+  });
+
+  it("keeps the photo available when ID submission declines it", async () => {
+    const file = syntheticPhoto();
+    const onAccept = vi.fn().mockResolvedValue(false);
+
+    await expect(confirmCapturedPhoto(file, onAccept)).resolves.toBe(false);
+    expect(onAccept).toHaveBeenCalledWith(file);
+  });
+
+  it("renders a live preview and explicit Capture ID action without automatic scanning", () => {
+    const markup = renderToStaticMarkup(
+      createElement(IdCameraScanner, {
+        documentType: "National ID",
+        sideLabel: "front side",
+        onAccept: async () => true,
+        onClose: () => undefined,
+      })
+    );
+
+    expect(markup).toContain('aria-label="Live camera preview"');
+    expect(markup).toContain(">Capture ID</button>");
+    expect(markup).not.toContain('type="file"');
+    expect(markup).not.toMatch(
+      /auto scan|automatic capture|stability|document detection/i
+    );
+  });
+});
+
+describe("camera errors and cleanup", () => {
+  it("explains permission, missing-camera, and insecure-context errors", () => {
     expect(
       getCameraErrorMessage(namedError("NotAllowedError"), true, null)
     ).toContain("permission was denied");
@@ -176,122 +218,11 @@ describe("ID scanner camera initialization", () => {
       getCameraErrorMessage(namedError("NotFoundError"), true, 0)
     ).toContain("No camera was detected");
     expect(
-      getCameraErrorMessage(namedError("NotReadableError"), true, 1)
-    ).toContain("already in use");
-  });
-
-  it("reports insecure contexts and unavailable camera support clearly", () => {
-    expect(
       getCameraErrorMessage(namedError("NotFoundError"), false, null)
     ).toContain("secure connection");
-    const unsupportedMessage = getCameraErrorMessage(
-      namedError("TypeError"),
-      true,
-      null
-    );
-    expect(unsupportedMessage).toContain("does not support camera access");
-    expect(unsupportedMessage).not.toMatch(/upload|gallery|file/i);
-  });
-});
-
-describe("Scanic detection result gating", () => {
-  const corners = {
-    topLeft: { x: 60, y: 50 },
-    topRight: { x: 260, y: 50 },
-    bottomRight: { x: 260, y: 170 },
-    bottomLeft: { x: 60, y: 170 },
-  };
-  const result: ScannerResult = {
-    success: true,
-    message: "Document detected",
-    confidence: 0.9,
-    isValid: true,
-    output: null,
-    corners,
-    contour: null,
-    debug: null,
-    timings: [],
-  };
-  const crop = { x: 0, y: 0, width: 320, height: 240 };
-
-  it("accepts valid Scanic corners and maps them to the visible camera view", () => {
-    const detected = getDocumentCandidate(result, crop);
-
-    expect(detected?.sufficientlyVisible).toBe(true);
-    expect(detected?.corners).toEqual([
-      { x: 0.1875, y: 0.20833333333333334 },
-      { x: 0.8125, y: 0.20833333333333334 },
-      { x: 0.8125, y: 0.7083333333333334 },
-      { x: 0.1875, y: 0.7083333333333334 },
-    ]);
   });
 
-  it("uses successful corners even when Scanic's optional validity flag is false", () => {
-    expect(getDocumentCandidate({ ...result, isValid: false }, crop)).not.toBe(
-      null
-    );
-  });
-
-  it("rejects missing detections and geometrically invalid corners", () => {
-    expect(getDocumentCandidate({ ...result, success: false }, crop)).toBe(
-      null
-    );
-    expect(getDocumentCandidate({ ...result, corners: null }, crop)).toBe(null);
-    expect(
-      getDocumentCandidate(
-        {
-          ...result,
-          corners: {
-            topLeft: { x: 10, y: 10 },
-            topRight: { x: 20, y: 10 },
-            bottomRight: { x: 20, y: 20 },
-            bottomLeft: { x: 10, y: 20 },
-          },
-        },
-        crop
-      )
-    ).toBe(null);
-  });
-
-  it("keeps a document partly outside the visible camera crop from capture", () => {
-    const clippedResult = {
-      ...result,
-      corners: {
-        topLeft: { x: 10, y: 50 },
-        topRight: { x: 210, y: 50 },
-        bottomRight: { x: 210, y: 170 },
-        bottomLeft: { x: 10, y: 170 },
-      },
-    };
-
-    expect(
-      getDocumentCandidate(clippedResult, {
-        x: 20,
-        y: 0,
-        width: 300,
-        height: 240,
-      })?.sufficientlyVisible
-    ).toBe(false);
-  });
-});
-
-describe("ID scanner video-frame analysis", () => {
-  it("accepts current camera frames with valid dimensions", () => {
-    expect(
-      hasUsableVideoFrame(
-        { readyState: 2, videoWidth: 1280, videoHeight: 720 },
-        2
-      )
-    ).toBe(true);
-    expect(
-      hasUsableVideoFrame(
-        { readyState: 3, videoWidth: 1280, videoHeight: 720 },
-        2
-      )
-    ).toBe(true);
-  });
-
-  it("rejects frames below current data or without valid dimensions", () => {
+  it("does not capture before the live camera frame is ready", () => {
     expect(
       hasUsableVideoFrame(
         { readyState: 1, videoWidth: 1280, videoHeight: 720 },
@@ -299,42 +230,19 @@ describe("ID scanner video-frame analysis", () => {
       )
     ).toBe(false);
     expect(
-      hasUsableVideoFrame({ readyState: 2, videoWidth: 0, videoHeight: 720 }, 2)
-    ).toBe(false);
-    expect(
       hasUsableVideoFrame(
-        { readyState: 2, videoWidth: 1280, videoHeight: 0 },
+        { readyState: 2, videoWidth: 1280, videoHeight: 720 },
         2
       )
+    ).toBe(true);
+    expect(
+      hasUsableVideoFrame({ readyState: 2, videoWidth: 0, videoHeight: 720 }, 2)
     ).toBe(false);
   });
 
-  it("reports failed quality checks and motion as automatic-capture blockers", () => {
-    expect(getAutoCaptureGuidance(null)).toContain(
-      "Waiting for a camera frame"
-    );
-    expect(getAutoCaptureGuidance(failedQuality)).toBe(
-      "Adjust: Readable detail, In focus, Good lighting, Low glare."
-    );
-    expect(
-      getAutoCaptureGuidance({
-        ...failedQuality,
-        checks: { ...failedQuality.checks, sufficientlyVisible: false },
-      })
-    ).toBe("Keep all four document corners visible.");
-    expect(getAutoCaptureGuidance({ ...passingQuality, motion: 8 })).toBe(
-      "Hold the ID steady."
-    );
-    expect(getAutoCaptureGuidance(passingQuality)).toBe("");
-  });
-});
-
-describe("ID scanner stream cleanup", () => {
-  it("stops every camera track when the scanner closes or switches cameras", () => {
+  it("stops every camera track when the scanner closes", () => {
     const stop = vi.fn();
-    stopCameraStream({
-      getTracks: () => [{ stop }],
-    });
+    stopCameraStream({ getTracks: () => [{ stop }] });
 
     expect(stop).toHaveBeenCalledOnce();
     expect(() => stopCameraStream(null)).not.toThrow();

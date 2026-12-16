@@ -35,7 +35,10 @@ import {
 import apiErrorHandler from "./middleware/apiErrorHandler.js";
 import { apiFallback } from "./middleware/apiFallback.js";
 import { createCorsOptions, resolveServerHost } from "./utils/networkConfig.js";
-import { resolveMongoUri } from "./utils/databaseConfig.js";
+import {
+  assertQaMongoConnection,
+  resolveMongoUri,
+} from "./utils/databaseConfig.js";
 
 const app = express();
 app.set("trust proxy", process.env.NODE_ENV === "production" ? 1 : false);
@@ -86,23 +89,42 @@ app.use(apiErrorHandler);
 
 async function startServer() {
   try {
+    if (
+      process.env.DATABASE_ENV === "qa" &&
+      isDtiAdminProvisioningRequested()
+    ) {
+      throw new Error("Admin provisioning is disabled in local QA mode.");
+    }
     if (isDtiAdminProvisioningRequested()) {
       await runDtiAdminProvisioning();
     }
 
     await mongoose.connect(mongoUri);
+    if (process.env.DATABASE_ENV === "qa") {
+      try {
+        assertQaMongoConnection(mongoose.connection);
+      } catch (error) {
+        await mongoose.disconnect();
+        throw error;
+      }
+    }
     console.log("✅ MongoDB Connected Successfully");
-    console.log("Database: havestra");
-    const runIdDocumentCleanup = () => {
-      void purgeExpiredIdDocuments().catch(error => {
-        console.error("[IDRetention] Cleanup failed", {
-          errorName: error instanceof Error ? error.name : "Error",
+    console.log(`Database: ${mongoose.connection.name}`);
+    if (process.env.DATABASE_ENV !== "qa") {
+      const runIdDocumentCleanup = () => {
+        void purgeExpiredIdDocuments().catch(error => {
+          console.error("[IDRetention] Cleanup failed", {
+            errorName: error instanceof Error ? error.name : "Error",
+          });
         });
-      });
-    };
-    runIdDocumentCleanup();
-    const cleanupTimer = setInterval(runIdDocumentCleanup, 24 * 60 * 60 * 1000);
-    cleanupTimer.unref();
+      };
+      runIdDocumentCleanup();
+      const cleanupTimer = setInterval(
+        runIdDocumentCleanup,
+        24 * 60 * 60 * 1000
+      );
+      cleanupTimer.unref();
+    }
     app.listen(port, host, () => {
       console.log(`Server listening on http://${host}:${port}`);
     });

@@ -10,6 +10,7 @@ import {
   type ViteDevServer,
 } from "vite";
 import { vitePluginManusRuntime } from "vite-plugin-manus-runtime";
+import { isPrivateIPv4Address } from "./server/utils/networkConfig.js";
 
 // =============================================================================
 // Manus Debug Collector - Vite Plugin
@@ -168,9 +169,16 @@ const plugins = [
 
 export default defineConfig(({ mode, command }) => {
   const devEnv = loadEnv(mode, PROJECT_ROOT, "DEV_");
-  const devHost = devEnv.DEV_HOST?.trim();
+  const devHost =
+    process.env.DEV_VITE_HOST?.trim() ||
+    devEnv.DEV_HOST?.trim() ||
+    process.env.DEV_HOST?.trim();
   const certPath = devEnv.DEV_HTTPS_CERT?.trim();
   const keyPath = devEnv.DEV_HTTPS_KEY?.trim();
+  const isLoopbackHost =
+    devHost === "localhost" ||
+    devHost === "127.0.0.1" ||
+    devHost === "::1";
 
   if (command === "serve" && Boolean(certPath) !== Boolean(keyPath)) {
     throw new Error(
@@ -178,7 +186,19 @@ export default defineConfig(({ mode, command }) => {
     );
   }
   if (command === "serve" && (certPath || keyPath) && !devHost) {
-    throw new Error("Local HTTPS requires DEV_HOST to restrict access to the LAN interface.");
+    throw new Error(
+      "Local HTTPS requires DEV_HOST to restrict access to a specific interface."
+    );
+  }
+  if (
+    command === "serve" &&
+    devHost &&
+    !isLoopbackHost &&
+    (!isPrivateIPv4Address(devHost) || !certPath || !keyPath)
+  ) {
+    throw new Error(
+      "LAN development must use a private IPv4 address and HTTPS certificate."
+    );
   }
 
   const httpsOptions =
@@ -233,16 +253,16 @@ export default defineConfig(({ mode, command }) => {
     server: {
       port: 5173,
       strictPort: devHost ? true : false,
-      host: devHost || true,
+      host: devHost || "127.0.0.1",
       https: httpsOptions,
       open: true,
       proxy: {
         "/api": {
-          target: "http://localhost:5000",
+          target: "http://127.0.0.1:5000",
           changeOrigin: true,
         },
         "/auth": {
-          target: "http://localhost:5000",
+          target: "http://127.0.0.1:5000",
           changeOrigin: true,
         },
       },

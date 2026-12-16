@@ -5,7 +5,10 @@
   "license": "MIT",
   "scripts": {
     "server:dev": "tsx --tsconfig server/tsconfig.json server/index.ts",
-    "dev": "concurrently \"pnpm run server:dev\" \"vite\"",
+    "dev": "tsx --tsconfig server/tsconfig.json scripts/dev-qa.ts",
+    "qa:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-qa-env.ps1",
+    "qa:check": "tsx --tsconfig server/tsconfig.json scripts/dev-qa.ts --preflight-only",
+    "dev:services": "concurrently \"pnpm run server:dev\" \"vite\"",
     "setup:local-https": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-local-https.ps1",
     "dev:seed": "pnpm run dev",
     "db:reset": "tsx server/scripts/reset-db.ts",

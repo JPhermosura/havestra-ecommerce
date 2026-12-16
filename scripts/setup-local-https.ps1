@@ -10,10 +10,17 @@ if (-not $mkcert) {
   throw "mkcert is required. Install it with: winget install --id FiloSottile.mkcert -e"
 }
 
-if (-not $HostAddress) {
-  $wifiAdapters = Get-NetAdapter -Physical -ErrorAction SilentlyContinue |
-    Where-Object { $_.Status -eq "Up" -and $_.Name -match "Wi-Fi|Wireless|WLAN" }
+$wifiAdapters = @(
+  Get-CimInstance Win32_NetworkAdapter -ErrorAction Stop |
+    Where-Object {
+      $_.PhysicalAdapter -and
+      $_.NetEnabled -and
+      $_.NetConnectionStatus -eq 2 -and
+      ($_.NetConnectionID -match "Wi-Fi|Wireless|WLAN" -or $_.Name -match "Wi-Fi|Wireless|WLAN")
+    }
+)
 
+if (-not $HostAddress) {
   foreach ($adapter in $wifiAdapters) {
     $address = Get-NetIPAddress -InterfaceIndex $adapter.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
       Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" } |
@@ -25,25 +32,34 @@ if (-not $HostAddress) {
   }
 }
 
-if (-not $HostAddress) {
-  $defaultRoute = Get-NetRoute -DestinationPrefix "0.0.0.0/0" -ErrorAction SilentlyContinue |
-    Sort-Object RouteMetric, InterfaceMetric |
-    Select-Object -First 1
-  if ($defaultRoute) {
-    $HostAddress = Get-NetIPAddress -InterfaceIndex $defaultRoute.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-      Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" } |
-      Select-Object -First 1 -ExpandProperty IPAddress
-  }
-}
-
 $parsedAddress = $null
 if (
   -not $HostAddress -or
   -not [System.Net.IPAddress]::TryParse($HostAddress, [ref]$parsedAddress) -or
   $parsedAddress.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork -or
-  [System.Net.IPAddress]::IsLoopback($parsedAddress)
+  [System.Net.IPAddress]::IsLoopback($parsedAddress) -or
+  -not (
+    $parsedAddress.GetAddressBytes()[0] -eq 10 -or
+    ($parsedAddress.GetAddressBytes()[0] -eq 172 -and
+      $parsedAddress.GetAddressBytes()[1] -ge 16 -and
+      $parsedAddress.GetAddressBytes()[1] -le 31) -or
+    ($parsedAddress.GetAddressBytes()[0] -eq 192 -and
+      $parsedAddress.GetAddressBytes()[1] -eq 168)
+  )
 ) {
-  throw "Could not determine a usable Wi-Fi IPv4 address. Re-run with -HostAddress <laptop-wifi-ipv4>."
+  throw "A private Wi-Fi IPv4 address is required. Re-run with -HostAddress <private-wifi-ipv4>."
+}
+
+$addressBelongsToWifi = $false
+foreach ($adapter in $wifiAdapters) {
+  $adapterAddresses = Get-NetIPAddress -InterfaceIndex $adapter.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue
+  if ($adapterAddresses | Where-Object { $_.IPAddress -eq $HostAddress }) {
+    $addressBelongsToWifi = $true
+    break
+  }
+}
+if (-not $addressBelongsToWifi) {
+  throw "The selected address must belong to an active Wi-Fi adapter."
 }
 
 $certificateDirectory = Join-Path $projectRoot ".local-certs"

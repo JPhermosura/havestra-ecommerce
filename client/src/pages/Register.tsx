@@ -26,6 +26,19 @@ import BrandMark from "@/components/BrandMark";
 
 type RegistrationStep = "account" | "identity" | "farm";
 
+export function getSellerScannerSideOnStepEntry(
+  role: "buyer" | "seller",
+  step: RegistrationStep,
+  hasFrontImage: boolean,
+  hasBackImage: boolean,
+  isPassport: boolean
+) {
+  if (role !== "seller" || step !== "identity") return null;
+  if (!hasFrontImage) return "front";
+  if (!isPassport && !hasBackImage) return "back";
+  return null;
+}
+
 function RegistrationStepper({ stepIndex }: { stepIndex: number }) {
   const steps = ["Account", "ID Verification", "Farm Details"];
 
@@ -117,6 +130,7 @@ export default function Register() {
   const isProcessingIdImageRef = useRef(false);
   const submitRequestedRef = useRef(false);
   const advanceScannerRef = useRef(false);
+  const identityScannerAutoOpenedRef = useRef(false);
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -138,6 +152,24 @@ export default function Register() {
   const isPassport = idType === "Passport";
   const requiresIdSubmission = role === "seller" || hasAnyIdImage;
   const stepIndex = registrationStep === "account" ? 0 : registrationStep === "identity" ? 1 : 2;
+
+  useEffect(() => {
+    if (registrationStep !== "identity") {
+      identityScannerAutoOpenedRef.current = false;
+      return;
+    }
+    if (identityScannerAutoOpenedRef.current || role !== "seller") return;
+    identityScannerAutoOpenedRef.current = true;
+
+    const side = getSellerScannerSideOnStepEntry(
+      role,
+      registrationStep,
+      Boolean(idFrontImage),
+      Boolean(idBackImage),
+      isPassport
+    );
+    if (side) setScannerSide(side);
+  }, [idBackImage, idFrontImage, isPassport, registrationStep, role]);
 
   const handleIdImageSelection = async (
     file: File | undefined,
@@ -386,7 +418,7 @@ export default function Register() {
     if (!scannerSide) return false;
     const side = scannerSide;
     const accepted = await handleIdImageSelection(file, side);
-    if (accepted && side === "front" && !isPassport) {
+    if (accepted && side === "front" && idType && !isPassport) {
       advanceScannerRef.current = true;
     }
     return accepted;
@@ -824,7 +856,7 @@ export default function Register() {
                   <span>
                     {isPassport
                       ? "Only the passport information/photo page is required."
-                      : "Use automatic camera scanning for both ID sides."}
+                      : "Use manual camera capture for both ID sides."}
                   </span>
                 </div>
               </div>

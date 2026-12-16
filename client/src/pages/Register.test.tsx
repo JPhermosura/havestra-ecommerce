@@ -30,7 +30,7 @@ vi.mock("wouter", async () => {
   };
 });
 
-import Register from "./Register.js";
+import Register, { getSellerScannerSideOnStepEntry } from "./Register.js";
 
 describe("Register accessible fields", () => {
   it("associates the account form labels with their controls", () => {
@@ -46,5 +46,23 @@ describe("Register accessible fields", () => {
       expect(markup).toContain(`for="${id}"`);
       expect(markup).toContain(`id="${id}"`);
     }
+  });
+
+  it("automatically opens the required camera side when a seller enters ID verification", () => {
+    expect(
+      getSellerScannerSideOnStepEntry("seller", "identity", false, false, false)
+    ).toBe("front");
+    expect(
+      getSellerScannerSideOnStepEntry("seller", "identity", true, false, false)
+    ).toBe("back");
+    expect(
+      getSellerScannerSideOnStepEntry("seller", "identity", true, false, true)
+    ).toBeNull();
+    expect(
+      getSellerScannerSideOnStepEntry("buyer", "identity", false, false, false)
+    ).toBeNull();
+    expect(
+      getSellerScannerSideOnStepEntry("seller", "account", false, false, false)
+    ).toBeNull();
   });
 });
