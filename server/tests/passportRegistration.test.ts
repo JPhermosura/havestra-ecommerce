@@ -7,6 +7,7 @@ import { getJwtSecret } from "../utils/jwtSecret.js";
 
 vi.mock("../services/registrationOtp.js", () => ({
   consumeRegistrationProof: vi.fn(),
+  isRegistrationProofValid: vi.fn(),
   RegistrationOtpError: class RegistrationOtpError extends Error {
     statusCode: number;
     constructor(message: string, statusCode: number) {
@@ -32,7 +33,10 @@ vi.mock("../services/sumsubVerification.js", () => ({
 }));
 
 import { savePrivateIdImage } from "../services/idDocuments.js";
-import { consumeRegistrationProof } from "../services/registrationOtp.js";
+import {
+  consumeRegistrationProof,
+  isRegistrationProofValid,
+} from "../services/registrationOtp.js";
 import authRouter from "../routes/auth.js";
 
 function createApp() {
@@ -50,7 +54,7 @@ describe("Passport registration documents", () => {
   it("rejects account creation when the one-time phone proof is invalid", async () => {
     vi.spyOn(UserModel, "findOne").mockResolvedValue(null as never);
     const saveUser = vi.spyOn(UserModel.prototype, "save");
-    vi.mocked(consumeRegistrationProof).mockResolvedValue(false);
+    vi.mocked(isRegistrationProofValid).mockResolvedValue(false);
 
     const response = await request(createApp())
       .post("/api/auth/register")
@@ -68,6 +72,7 @@ describe("Passport registration documents", () => {
   it("accepts a seller's single passport information page", async () => {
     vi.spyOn(UserModel, "findOne").mockResolvedValue(null as never);
     vi.spyOn(UserModel.prototype, "save").mockResolvedValue(undefined as never);
+    vi.mocked(isRegistrationProofValid).mockResolvedValue(true);
     vi.mocked(consumeRegistrationProof).mockResolvedValue(true);
 
     const response = await request(createApp())

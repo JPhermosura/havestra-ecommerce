@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../services/registrationOtp.js", () => ({
   consumeRegistrationProof: vi.fn(),
+  isRegistrationProofValid: vi.fn(),
   RegistrationOtpError: class RegistrationOtpError extends Error {
     statusCode: number;
     constructor(message: string, statusCode: number) {

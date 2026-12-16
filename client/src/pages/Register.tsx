@@ -131,6 +131,7 @@ export default function Register() {
   const submitRequestedRef = useRef(false);
   const advanceScannerRef = useRef(false);
   const identityScannerAutoOpenedRef = useRef(false);
+  const idOcrRequestIdRef = useRef(0);
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -181,31 +182,6 @@ export default function Register() {
     setIsProcessingIdImage(true);
     try {
       const previewUrl = await validateIdImage(file);
-      let recognizedText = "";
-      let ocrNotice = "";
-      if (registrationProof) {
-        const formData = new FormData();
-        formData.append("phone", phone.trim());
-        formData.append("registrationProof", registrationProof);
-        const frontImage = side === "front" ? file : idFrontImage;
-        const backImage = side === "back" ? file : idBackImage;
-        if (frontImage) formData.append("idFront", frontImage);
-        if (backImage) formData.append("idBack", backImage);
-        try {
-          const { data } = await axios.post(
-            "/api/auth/register/id-preview",
-            formData
-          );
-          recognizedText =
-            typeof data?.recognizedText === "string" ? data.recognizedText : "";
-        } catch {
-          ocrNotice =
-            "Text recognition is unavailable. Review the image yourself and check the name on the Account step.";
-        }
-      } else {
-        ocrNotice =
-          "Verify your phone first to review recognized ID text. You can continue checking the image manually.";
-      }
       if (side === "front") {
         setIdFrontImage(file);
         setFrontPreviewUrl(previewUrl);
@@ -215,12 +191,44 @@ export default function Register() {
         setBackPreviewUrl(previewUrl);
         setErrors(current => ({ ...current, idBackImage: "" }));
       }
-      setIdOcrText(recognizedText);
-      setIdOcrNotice(
-        recognizedText
-          ? "Check this OCR text carefully. It may be incomplete or incorrect."
-          : ocrNotice || "No readable text was recognized. Check the image manually."
-      );
+
+      const requestId = ++idOcrRequestIdRef.current;
+      setIdOcrText("");
+      if (registrationProof) {
+        const formData = new FormData();
+        formData.append("phone", phone.trim());
+        formData.append("registrationProof", registrationProof);
+        const frontImage = side === "front" ? file : idFrontImage;
+        const backImage = side === "back" ? file : idBackImage;
+        if (frontImage) formData.append("idFront", frontImage);
+        if (backImage) formData.append("idBack", backImage);
+        setIdOcrNotice("Optional text recognition is running. You can continue.");
+        void axios
+          .post("/api/auth/register/id-preview", formData)
+          .then(({ data }) => {
+            if (requestId !== idOcrRequestIdRef.current) return;
+            const recognizedText =
+              typeof data?.recognizedText === "string"
+                ? data.recognizedText
+                : "";
+            setIdOcrText(recognizedText);
+            setIdOcrNotice(
+              recognizedText
+                ? "Check this OCR text carefully. It may be incomplete or incorrect."
+                : "No readable text was recognized. Check the image manually."
+            );
+          })
+          .catch(() => {
+            if (requestId !== idOcrRequestIdRef.current) return;
+            setIdOcrNotice(
+              "Text recognition is unavailable. Review the image yourself and check the name on the Account step."
+            );
+          });
+      } else {
+        setIdOcrNotice(
+          "Text recognition is optional. Review the image manually."
+        );
+      }
       return true;
     } catch (error) {
       toast.error(
@@ -239,6 +247,7 @@ export default function Register() {
   };
 
   const removeIdImage = (side: "front" | "back") => {
+    idOcrRequestIdRef.current += 1;
     if (side === "front") {
       setIdFrontImage(null);
       setFrontPreviewUrl("");

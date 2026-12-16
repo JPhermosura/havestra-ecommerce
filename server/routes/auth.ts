@@ -10,6 +10,7 @@ import {
   deletePrivateIdImage,
   IdImageValidationError,
   maxIdFileBytes,
+  recognizeIdText,
   savePrivateIdImage,
   validateAndNormalizeIdImage,
 } from "../services/idDocuments.js";
@@ -20,6 +21,7 @@ import { getJwtSecret } from "../utils/jwtSecret.js";
 import { IdDocumentStorageUnavailableError } from "../services/supabaseIdDocumentStorage.js";
 import {
   consumeRegistrationProof,
+  isRegistrationProofValid,
   RegistrationOtpError,
   requestRegistrationOtp,
   verifyRegistrationOtp,
@@ -116,6 +118,13 @@ const registrationOtpVerifyRateLimit = rateLimit({
   legacyHeaders: false,
   message: { error: "Too many verification attempts. Please try again later." },
 });
+const idOcrPreviewRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many ID preview requests. Please try again later." },
+});
 const passwordResetRequestRateLimit = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 5,
@@ -156,6 +165,45 @@ const parseIdUpload: RequestHandler = (req, res, next) => {
   });
 };
 
+async function sendIdOcrPreview(req: Request, res: Response) {
+  const files = req.files as Record<string, Express.Multer.File[]> | undefined;
+  const uploadedImages = [files?.idFront?.[0], files?.idBack?.[0]].filter(
+    (file): file is Express.Multer.File => Boolean(file)
+  );
+  if (uploadedImages.length === 0) {
+    return res.status(400).json({ error: "Capture at least one ID side first." });
+  }
+
+  try {
+    const normalizedImages: Buffer[] = [];
+    for (const file of uploadedImages) {
+      normalizedImages.push(
+        await validateAndNormalizeIdImage(file.buffer, file.mimetype)
+      );
+    }
+
+    const [firstImage, ...remainingImages] = normalizedImages;
+    const recognizedText = await recognizeIdText([
+      firstImage,
+      ...remainingImages,
+    ]);
+    res.set({
+      "Cache-Control": "private, no-store",
+      Pragma: "no-cache",
+      "X-Content-Type-Options": "nosniff",
+    });
+    return res.json({ recognizedText });
+  } catch (error) {
+    if (error instanceof IdImageValidationError) {
+      return res.status(400).json({ error: error.message });
+    }
+    console.error("[ID.OCRPreview] Processing failed", {
+      errorName: error instanceof Error ? error.name : "Error",
+    });
+    return res.status(500).json({ error: "Could not review the captured ID." });
+  }
+}
+
 function getUploadedIdDocuments(req: Request, idType?: string) {
   const files = req.files as Record<string, Express.Multer.File[]> | undefined;
   const front = files?.idFront?.[0];
@@ -195,6 +243,34 @@ async function normalizeIdDocuments(req: Request, idType?: string) {
       )
     : undefined;
   return { frontBuffer, backBuffer };
+}
+
+async function cleanupRegistrationDocuments(documentKeys: string[]) {
+  const results = await Promise.allSettled(
+    documentKeys.map(documentKey => deletePrivateIdImage(documentKey))
+  );
+  const failedCount = results.filter(result => result.status === "rejected").length;
+  if (failedCount > 0) {
+    console.error("[Auth.Register] Temporary ID document cleanup failed", {
+      count: failedCount,
+    });
+  }
+}
+
+async function consumeRegistrationProofAfterSave(
+  phone: string,
+  registrationProof: string
+) {
+  try {
+    const consumed = await consumeRegistrationProof(phone, registrationProof);
+    if (!consumed) {
+      console.warn("[Auth.Register] Saved account proof was not consumed");
+    }
+  } catch (error) {
+    console.error("[Auth.Register] Saved account proof cleanup failed", {
+      errorName: error instanceof Error ? error.name : "Error",
+    });
+  }
 }
 
 router.post("/login", loginIpRateLimit, loginPhoneRateLimit, async (req, res) => {
@@ -274,6 +350,29 @@ router.post(
 );
 
 router.post(
+  "/register/id-preview",
+  idOcrPreviewRateLimit,
+  parseIdUpload,
+  async (req, res) => {
+    try {
+      const phone = String(req.body?.phone || "").trim();
+      const registrationProof = String(req.body?.registrationProof || "");
+      if (!(await isRegistrationProofValid(phone, registrationProof))) {
+        return res.status(403).json({
+          error: "Verify your phone number before reviewing ID text.",
+        });
+      }
+      return sendIdOcrPreview(req, res);
+    } catch (error) {
+      console.error("[ID.OCRPreview] Registration proof check failed", {
+        errorName: error instanceof Error ? error.name : "Error",
+      });
+      return res.status(500).json({ error: "Could not review the captured ID." });
+    }
+  }
+);
+
+router.post(
   "/password-reset/otp/request",
   passwordResetRequestRateLimit,
   async (req, res) => {
@@ -343,6 +442,9 @@ router.post(
 router.post("/register", identityRateLimit, parseIdUpload, async (req, res) => {
   const savedDocumentKeys: string[] = [];
   let createdUserId: string | undefined;
+  let normalizedPhone: string | undefined;
+  let providedRegistrationProof = "";
+  let registrationProofConsumptionAttempted = false;
   try {
     const {
       phone,
@@ -398,7 +500,8 @@ router.post("/register", identityRateLimit, parseIdUpload, async (req, res) => {
       return res.status(400).json({ error: "Seller registration requires a farm name and location." });
     }
 
-    const normalizedPhone = String(phone).trim();
+    normalizedPhone = String(phone).trim();
+    providedRegistrationProof = String(registrationProof || "");
     if (!/^09\d{9}$/.test(normalizedPhone)) {
       return res.status(400).json({ error: "Phone number must start with 09 and contain 11 digits" });
     }
@@ -421,11 +524,11 @@ router.post("/register", identityRateLimit, parseIdUpload, async (req, res) => {
       }
     }
 
-    const proofConsumed = await consumeRegistrationProof(
+    const proofIsValid = await isRegistrationProofValid(
       normalizedPhone,
-      String(registrationProof || "")
+      providedRegistrationProof
     );
-    if (!proofConsumed) {
+    if (!proofIsValid) {
       return res.status(400).json({
         error: "Verify your phone number before creating an account.",
       });
@@ -441,10 +544,6 @@ router.post("/register", identityRateLimit, parseIdUpload, async (req, res) => {
         req,
         String(idType)
       ));
-      idNameConsistent = await checkNameConsistency(
-        [frontBuffer, ...(backBuffer ? [backBuffer] : [])],
-        String(name).trim()
-      );
       frontDocumentId = await savePrivateIdImage(frontBuffer);
       savedDocumentKeys.push(frontDocumentId);
       if (backBuffer) {
@@ -487,8 +586,13 @@ router.post("/register", identityRateLimit, parseIdUpload, async (req, res) => {
       wishlist: [],
     });
 
-    await user.save();
     createdUserId = user._id.toString();
+    await user.save();
+    registrationProofConsumptionAttempted = true;
+    await consumeRegistrationProofAfterSave(
+      normalizedPhone,
+      providedRegistrationProof
+    );
     const sumsubSettings = getSumsubSettings();
     let identityMessage = uploadedIdDocuments
       ? "Identity review is pending."
@@ -527,26 +631,45 @@ router.post("/register", identityRateLimit, parseIdUpload, async (req, res) => {
       user: sanitizeUser(user),
       message: `Account created. ${identityMessage}`,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (createdUserId) {
+      let persistedUser;
       try {
-        const persistedUser = await UserModel.findById(createdUserId);
-        if (persistedUser) {
-          return res.status(201).json({
-            token: createJwtToken(persistedUser._id.toString()),
-            user: sanitizeUser(persistedUser),
-            message: "Account created. Identity review is pending and can be retried.",
-          });
-        }
-      } catch {
-        // Leave stored documents in place when account persistence is uncertain.
+        persistedUser = await UserModel.findById(createdUserId);
+      } catch (lookupError) {
+        console.error("[Auth.Register] Account persistence could not be verified", {
+          errorName: lookupError instanceof Error ? lookupError.name : "Error",
+        });
+        return res.status(500).json({
+          error: "Account processing is incomplete. Contact support before trying to register again.",
+        });
       }
-      return res.status(500).json({
-        error: "Account processing is incomplete. Contact support before trying to register again.",
-      });
+      if (persistedUser) {
+        if (
+          !registrationProofConsumptionAttempted &&
+          normalizedPhone &&
+          providedRegistrationProof
+        ) {
+          registrationProofConsumptionAttempted = true;
+          await consumeRegistrationProofAfterSave(
+            normalizedPhone,
+            providedRegistrationProof
+          );
+        }
+        return res.status(201).json({
+          token: createJwtToken(persistedUser._id.toString()),
+          user: sanitizeUser(persistedUser),
+          message: "Account created. Identity review is pending and can be retried.",
+        });
+      }
     }
-    await Promise.all(savedDocumentKeys.map(deletePrivateIdImage)).catch(() => undefined);
-    if (err?.code === 11000) {
+    await cleanupRegistrationDocuments(savedDocumentKeys);
+    if (
+      typeof err === "object" &&
+      err !== null &&
+      "code" in err &&
+      err.code === 11000
+    ) {
       return res.status(409).json({ error: "Phone number or email already registered." });
     }
     if (err instanceof IdImageValidationError) {
@@ -557,7 +680,9 @@ router.post("/register", identityRateLimit, parseIdUpload, async (req, res) => {
         error: "Secure ID document storage is unavailable. ID submission is temporarily disabled.",
       });
     }
-    console.error("[Auth.Register] Registration failed", { errorName: err?.name || "Error" });
+    console.error("[Auth.Register] Registration failed", {
+      errorName: err instanceof Error ? err.name : "Error",
+    });
     return res.status(500).json({ error: "Internal server error during registration" });
   }
 });

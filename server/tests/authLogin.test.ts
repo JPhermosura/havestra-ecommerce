@@ -33,6 +33,10 @@ describe("phone and password login", () => {
         name: "Local QA Account",
         password: passwordHash,
         isFarmer: role === "seller",
+        isSellerApproved: role !== "seller",
+        isIdVerified: false,
+        idVerificationStatus:
+          role === "seller" ? "pending_review" : "not_submitted",
       } as never);
 
       const response = await request(createApp())
@@ -47,6 +51,11 @@ describe("phone and password login", () => {
         name: "Local QA Account",
       });
       expect(response.body.user).not.toHaveProperty("password");
+      if (role === "seller") {
+        expect(response.body.user).toMatchObject({
+          idVerificationStatus: "pending_review",
+        });
+      }
       expect(jwt.verify(response.body.token, jwtSecret)).toMatchObject({
         userId,
       });

@@ -7,6 +7,7 @@ import { getJwtSecret } from "../utils/jwtSecret.js";
 
 vi.mock("../services/registrationOtp.js", () => ({
   consumeRegistrationProof: vi.fn(),
+  isRegistrationProofValid: vi.fn(),
   RegistrationOtpError: class RegistrationOtpError extends Error {
     statusCode: number;
     constructor(message: string, statusCode: number) {
@@ -19,7 +20,10 @@ vi.mock("../services/registrationOtp.js", () => ({
 }));
 
 import authRouter from "../routes/auth.js";
-import { consumeRegistrationProof } from "../services/registrationOtp.js";
+import {
+  consumeRegistrationProof,
+  isRegistrationProofValid,
+} from "../services/registrationOtp.js";
 
 function createApp() {
   const app = express();
@@ -61,6 +65,7 @@ describe("registration API validation", () => {
   it("allows a buyer to register without submitting ID documents", async () => {
     vi.spyOn(UserModel, "findOne").mockResolvedValue(null as never);
     vi.spyOn(UserModel.prototype, "save").mockResolvedValue(undefined as never);
+    vi.mocked(isRegistrationProofValid).mockResolvedValue(true);
     vi.mocked(consumeRegistrationProof).mockResolvedValue(true);
 
     const response = await request(createApp())
@@ -81,6 +86,10 @@ describe("registration API validation", () => {
     expect(jwt.verify(response.body.token, getJwtSecret())).toMatchObject({
       userId: String(response.body.user.id),
     });
+    expect(isRegistrationProofValid).toHaveBeenCalledWith(
+      "09123456780",
+      "single-use-test-proof"
+    );
     expect(consumeRegistrationProof).toHaveBeenCalledWith(
       "09123456780",
       "single-use-test-proof"

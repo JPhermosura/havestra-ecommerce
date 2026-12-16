@@ -128,6 +128,26 @@ function normalizeUser(userData: any): User {
   };
 }
 
+export function getRegistrationErrorMessage(error: unknown) {
+  if (axios.isAxiosError(error)) {
+    const responseError = error.response?.data?.error;
+    if (typeof responseError === "string" && responseError.trim()) {
+      if (responseError === "Phone number already registered.") {
+        return "An account already uses this phone number. Sign in to continue.";
+      }
+      return responseError;
+    }
+    if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") {
+      return "Registration timed out. Check your connection, then try signing in before retrying.";
+    }
+    if (!error.response) {
+      return "Could not reach the registration server. Check your connection and try again. If the account was created, sign in instead.";
+    }
+  }
+  if (error instanceof Error) return error.message;
+  return "Registration failed. Please try again.";
+}
+
 function setAxiosAuthToken(token: string | null) {
   if (token) {
     axios.defaults.headers.common.Authorization = `Bearer ${token}`;
@@ -431,6 +451,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const response = await axios.post("/api/auth/register", formData, {
+        timeout: 120_000,
         onUploadProgress: event => {
           if (event.total)
             onUploadProgress?.(Math.round((event.loaded / event.total) * 100));
@@ -442,8 +463,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error("Registration response missing token or user");
       }
       return persistSession(responseToken, userData);
-    } catch (error: any) {
-      throw new Error(error.response?.data?.error || "Registration failed");
+    } catch (error: unknown) {
+      throw new Error(getRegistrationErrorMessage(error));
     }
   };
 

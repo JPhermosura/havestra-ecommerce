@@ -23,6 +23,7 @@ vi.mock("../models/RegistrationOtpChallenge.js", () => ({
 
 import {
   consumeRegistrationProof,
+  isRegistrationProofValid,
   RegistrationOtpError,
   requestRegistrationOtp,
   verifyRegistrationOtp,
@@ -35,6 +36,12 @@ const validTestCode = "123456";
 function hashOtp(phone: string, code: string) {
   return createHmac("sha256", testSecret)
     .update(`registration-otp:${phone}:${code}`)
+    .digest("hex");
+}
+
+function hashProof(phone: string, proof: string) {
+  return createHmac("sha256", testSecret)
+    .update(`registration-proof:${phone}:${proof}`)
     .digest("hex");
 }
 
@@ -220,6 +227,36 @@ describe("registration OTP service", () => {
       phone: testPhone,
       registrationProofExpiresAt: { $gt: expect.any(Date) },
     });
+  });
+
+  it("checks a registration proof without consuming it", async () => {
+    const proof = "synthetic-registration-proof";
+    const select = vi.fn().mockResolvedValue({ _id: "challenge-id" });
+    mocks.challengeFindOne.mockReturnValue({ select });
+
+    await expect(
+      isRegistrationProofValid(testPhone, proof)
+    ).resolves.toBe(true);
+
+    const query = mocks.challengeFindOne.mock.calls[0][0];
+    expect(query).toMatchObject({
+      phone: testPhone,
+      registrationProofHash: hashProof(testPhone, proof),
+      registrationProofExpiresAt: { $gt: expect.any(Date) },
+    });
+    expect(select).toHaveBeenCalledWith("_id");
+    expect(mocks.challengeDeleteOne).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed or oversized registration proofs without querying", async () => {
+    await expect(isRegistrationProofValid("invalid-phone", "proof")).resolves.toBe(
+      false
+    );
+    await expect(isRegistrationProofValid(testPhone, "")).resolves.toBe(false);
+    await expect(
+      isRegistrationProofValid(testPhone, "x".repeat(257))
+    ).resolves.toBe(false);
+    expect(mocks.challengeFindOne).not.toHaveBeenCalled();
   });
 
   it("turns duplicate challenge creation into a resend cooldown response", async () => {

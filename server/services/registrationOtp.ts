@@ -217,3 +217,28 @@ export async function consumeRegistrationProof(
   });
   return result.deletedCount === 1;
 }
+
+export async function isRegistrationProofValid(
+  phone: string,
+  registrationProof: string
+) {
+  if (
+    !isValidOtpPhone(phone) ||
+    !registrationProof ||
+    registrationProof.length > 256
+  ) {
+    return false;
+  }
+
+  const challenge = await RegistrationOtpChallengeModel.findOne({
+    phone,
+    registrationProofHash: hashOtpValue(
+      "registration-proof",
+      phone,
+      registrationProof
+    ),
+    registrationProofExpiresAt: { $gt: new Date() },
+  }).select("_id");
+
+  return Boolean(challenge);
+}
