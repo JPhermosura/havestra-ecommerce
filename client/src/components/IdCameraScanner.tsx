@@ -54,8 +54,8 @@ export type ScanQuality = {
 };
 
 const ANALYSIS_WIDTH = 320;
-const AUTO_CAPTURE_STABLE_MS = 1500;
-const STABLE_MOTION_THRESHOLD = 7;
+export const AUTO_CAPTURE_STABLE_MS = 700;
+export const STABLE_MOTION_THRESHOLD = 10;
 const SCAN_INTERVAL_MS = 200;
 const MIN_DETECTION_CONFIDENCE = 0.5;
 const MAX_PROCESSING_DIMENSION = 640;
@@ -1237,7 +1237,7 @@ export default function IdCameraScanner({
                 </li>
               ))}
               <li>
-                Stable for 1.5 seconds:{" "}
+                Stable for 0.7 seconds:{" "}
                 {quality?.stableProgress === 1 ? "yes" : "no"}
               </li>
             </ul>
