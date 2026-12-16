@@ -122,6 +122,17 @@ export async function requestRegistrationOtp(phone: string) {
     console.error("[RegistrationOtp] SMS delivery failed", {
       errorName: error instanceof Error ? error.name : "Error",
     });
+    try {
+      await RegistrationOtpChallengeModel.updateOne(
+        { phone, otpHash },
+        { $unset: { otpHash: 1, otpExpiresAt: 1 } }
+      );
+    } catch (cleanupError) {
+      console.error("[RegistrationOtp] Failed to clear undelivered challenge", {
+        errorName:
+          cleanupError instanceof Error ? cleanupError.name : "Error",
+      });
+    }
     if (error instanceof UniSmsError) {
       throw new RegistrationOtpError(error.message, 503);
     }

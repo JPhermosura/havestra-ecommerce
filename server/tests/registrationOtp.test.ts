@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   userFindOne: vi.fn(),
+  challengeFindOne: vi.fn(),
   challengeFindOneAndUpdate: vi.fn(),
+  challengeUpdateOne: vi.fn(),
   challengeDeleteOne: vi.fn(),
 }));
 
@@ -12,7 +14,9 @@ vi.mock("../models/User.js", () => ({
 }));
 vi.mock("../models/RegistrationOtpChallenge.js", () => ({
   RegistrationOtpChallengeModel: {
+    findOne: mocks.challengeFindOne,
     findOneAndUpdate: mocks.challengeFindOneAndUpdate,
+    updateOne: mocks.challengeUpdateOne,
     deleteOne: mocks.challengeDeleteOne,
   },
 }));
@@ -57,9 +61,9 @@ describe("registration OTP service", () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 201,
-      json: vi.fn().mockResolvedValue({
-        message: { status: "pending", fail_reason: null },
-      }),
+      text: vi.fn().mockResolvedValue(
+        JSON.stringify({ message: { status: "pending", fail_reason: null } })
+      ),
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -111,16 +115,27 @@ describe("registration OTP service", () => {
   it.each([
     {
       label: "non-success HTTP response",
-      response: { ok: false, status: 422 },
+      response: {
+        ok: false,
+        status: 422,
+        text: vi.fn().mockResolvedValue(
+          JSON.stringify({ error: "synthetic provider rejection" })
+        ),
+      },
     },
     {
       label: "provider-reported message failure",
       response: {
         ok: true,
         status: 201,
-        json: vi.fn().mockResolvedValue({
-          message: { status: "failed", fail_reason: "synthetic provider error" },
-        }),
+        text: vi.fn().mockResolvedValue(
+          JSON.stringify({
+            message: {
+              status: "failed",
+              fail_reason: "synthetic provider error",
+            },
+          })
+        ),
       },
     },
   ])("rejects SMS delivery on $label", async ({ response }) => {
@@ -135,6 +150,11 @@ describe("registration OTP service", () => {
       statusCode: 503,
       message: "Could not deliver the verification code. Please try again later.",
     });
+    expect(mocks.challengeUpdateOne).toHaveBeenCalledWith(
+      { phone: testPhone, otpHash: expect.any(String) },
+      { $unset: { otpHash: 1, otpExpiresAt: 1 } }
+    );
+    expect(mocks.challengeDeleteOne).not.toHaveBeenCalled();
   });
 
   it("returns a proof once for a valid code and rejects invalid or reused proofs", async () => {

@@ -144,10 +144,21 @@ export async function requestPasswordResetOtp(phone: string) {
     config,
     phone,
     `Your Havestra password reset code is ${code}. It expires in 10 minutes.`
-  ).catch(error => {
+  ).catch(async error => {
     console.error("[PasswordReset] SMS delivery failed", {
       errorName: error instanceof Error ? error.name : "Error",
     });
+    try {
+      await PasswordResetChallengeModel.updateOne(
+        { phoneKey, otpHash },
+        { $unset: { otpHash: 1, otpExpiresAt: 1 } }
+      );
+    } catch (cleanupError) {
+      console.error("[PasswordReset] Failed to clear undelivered challenge", {
+        errorName:
+          cleanupError instanceof Error ? cleanupError.name : "Error",
+      });
+    }
   });
 }
 
