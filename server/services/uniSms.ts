@@ -12,6 +12,70 @@ export class UniSmsError extends Error {
   }
 }
 
+function sanitizeProviderDetail(
+  value: string,
+  config: UniSmsConfig,
+  phone: string
+) {
+  const encodedCredentials = Buffer.from(`${config.apiKey}:`).toString("base64");
+  return value
+    .replaceAll(config.apiKey, "[redacted]")
+    .replaceAll(encodedCredentials, "[redacted]")
+    .replaceAll(phone, "[redacted]")
+    .replace(
+      /\b((?:proxy-)?authorization)\b\s*[:=][\s\S]*$/gi,
+      "$1=[redacted]"
+    )
+    .replace(/\bBasic\s+[A-Za-z0-9+/=_-]+/gi, "Basic [redacted]")
+    .replace(
+      /\b(api[_ -]?key|token|password)\b\s*[:=]\s*[^,\s;]+/gi,
+      "$1=[redacted]"
+    )
+    .replace(/(?:\+|00)?\s*\(?\d(?:[\s().-]*\d){8,}\)?/g, "[redacted]")
+    .replace(/\d(?:[\s().-]*\d){5,}/g, "[redacted]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 240);
+}
+
+function getProviderErrorDetails(
+  payload: unknown,
+  config: UniSmsConfig,
+  phone: string
+) {
+  if (typeof payload !== "object" || payload === null) {
+    return "malformed response";
+  }
+
+  const body = payload as Record<string, unknown>;
+  const message =
+    typeof body.message === "object" && body.message !== null
+      ? (body.message as Record<string, unknown>)
+      : undefined;
+  const fields = [
+    body.error,
+    body.error_code,
+    body.code,
+    typeof body.message === "string" ? body.message : undefined,
+    message?.fail_reason,
+  ]
+    .filter(
+      (value): value is string | number =>
+        typeof value === "string" || typeof value === "number"
+    )
+    .map(value => sanitizeProviderDetail(String(value), config, phone))
+    .filter(Boolean);
+
+  return fields.length ? fields.join("; ") : "no provider error details";
+}
+
+function logProviderFailure(
+  status: number | null,
+  details: string
+) {
+  console.error("[UniSMS] SMS delivery failed", { status, details });
+}
+
 export function getUniSmsConfig(): UniSmsConfig {
   const apiKey = process.env.UNISMS_API_KEY?.trim();
   const senderId = process.env.UNISMS_SENDER_ID?.trim() || "Unisoft";
@@ -44,13 +108,23 @@ export async function sendUniSms(
       }),
       signal: AbortSignal.timeout(10_000),
     });
-  } catch {
+  } catch (error) {
+    const errorName =
+      error instanceof Error &&
+      ["AbortError", "TimeoutError", "TypeError"].includes(error.name)
+        ? error.name
+        : "NetworkError";
+    logProviderFailure(null, errorName);
     throw new UniSmsError(
       "Could not deliver the verification code. Please try again later."
     );
   }
 
-  if (!response.ok || response.status !== 201) {
+  let responseText: string;
+  try {
+    responseText = await response.text();
+  } catch {
+    logProviderFailure(response.status, "could not read provider response");
     throw new UniSmsError(
       "Could not deliver the verification code. Please try again later."
     );
@@ -58,12 +132,24 @@ export async function sendUniSms(
 
   let payload: unknown;
   try {
-    payload = await response.json();
+    payload = JSON.parse(responseText);
   } catch {
+    logProviderFailure(response.status, "malformed JSON response");
     throw new UniSmsError(
       "Could not deliver the verification code. Please try again later."
     );
   }
+
+  if (!response.ok || response.status !== 201) {
+    logProviderFailure(
+      response.status,
+      getProviderErrorDetails(payload, config, phone)
+    );
+    throw new UniSmsError(
+      "Could not deliver the verification code. Please try again later."
+    );
+  }
+
   if (
     typeof payload !== "object" ||
     payload === null ||
@@ -75,6 +161,10 @@ export async function sendUniSms(
     !("fail_reason" in payload.message) ||
     payload.message.fail_reason != null
   ) {
+    logProviderFailure(
+      response.status,
+      getProviderErrorDetails(payload, config, phone)
+    );
     throw new UniSmsError(
       "Could not deliver the verification code. Please try again later."
     );

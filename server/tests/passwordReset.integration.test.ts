@@ -477,6 +477,13 @@ integrationDescribe("password reset with disposable MongoDB", () => {
       await UserModel.countDocuments({ phone: phones.deliveryFailure })
     ).toBe(1);
     expect(smsRequestCount).toBe(1);
+    await vi.waitFor(async () => {
+      const challenge = await PasswordResetChallengeModel.findOne({
+        phoneKey: phoneKeyFor(phones.deliveryFailure),
+      }).select("+otpHash");
+      expect(challenge?.otpHash).toBeUndefined();
+      expect(challenge?.resendAvailableAt.getTime()).toBeGreaterThan(Date.now());
+    });
   });
 
   it("fails closed when UniSMS is not configured", async () => {
