@@ -23,17 +23,17 @@ function sanitizeProviderDetail(
     .replaceAll(encodedCredentials, "[redacted]")
     .replaceAll(phone, "[redacted]")
     .replace(
-      /\\b((?:proxy-)?authorization)\\b\\s*[:=][\\s\\S]*$/gi,
+      /\b((?:proxy-)?authorization)\b\s*[:=][\s\S]*$/gi,
       "$1=[redacted]"
     )
-    .replace(/\\bBasic\\s+[A-Za-z0-9+/=_-]+/gi, "Basic [redacted]")
+    .replace(/\bBasic\s+[A-Za-z0-9+/=_-]+/gi, "Basic [redacted]")
     .replace(
-      /\\b(api[_ -]?key|token|password)\\b\\s*[:=]\\s*[^,\\s;]+/gi,
+      /\b(api[_ -]?key|token|password)\b\s*[:=]\s*[^,\s;]+/gi,
       "$1=[redacted]"
     )
-    .replace(/(?:\\+|00)?\\s*\\(?\\d(?:[\\s().-]*\\d){8,}\\)?/g, "[redacted]")
-    .replace(/\\d(?:[\\s().-]*\\d){5,}/g, "[redacted]")
-    .replace(/\\s+/g, " ")
+    .replace(/(?:\+|00)?\s*\(?\d(?:[\s().-]*\d){8,}\)?/g, "[redacted]")
+    .replace(/\d(?:[\s().-]*\d){5,}/g, "[redacted]")
+    .replace(/\s+/g, " ")
     .trim()
     .slice(0, 240);
 }
