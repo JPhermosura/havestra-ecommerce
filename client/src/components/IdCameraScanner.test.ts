@@ -226,14 +226,31 @@ describe("Scanic detection result gating", () => {
     ]);
   });
 
-  it("rejects uncertain or geometrically invalid detections", () => {
-    expect(getDocumentCandidate({ ...result, confidence: 0.49 }, crop)).toBe(
+  it("uses successful corners even when Scanic's optional validity flag is false", () => {
+    expect(getDocumentCandidate({ ...result, isValid: false }, crop)).not.toBe(
       null
     );
-    expect(getDocumentCandidate({ ...result, isValid: false }, crop)).toBe(
+  });
+
+  it("rejects missing detections and geometrically invalid corners", () => {
+    expect(getDocumentCandidate({ ...result, success: false }, crop)).toBe(
       null
     );
     expect(getDocumentCandidate({ ...result, corners: null }, crop)).toBe(null);
+    expect(
+      getDocumentCandidate(
+        {
+          ...result,
+          corners: {
+            topLeft: { x: 10, y: 10 },
+            topRight: { x: 20, y: 10 },
+            bottomRight: { x: 20, y: 20 },
+            bottomLeft: { x: 10, y: 20 },
+          },
+        },
+        crop
+      )
+    ).toBe(null);
   });
 
   it("keeps a document partly outside the visible camera crop from capture", () => {
