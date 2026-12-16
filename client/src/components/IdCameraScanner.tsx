@@ -97,13 +97,10 @@ export function getDocumentCandidate(
   result: ScannerResult,
   crop: { x: number; y: number; width: number; height: number }
 ): DocumentCandidate | null {
-  if (
-    !result.success ||
-    !result.corners ||
-    result.isValid !== true ||
-    typeof result.confidence !== "number" ||
-    result.confidence < MIN_DETECTION_CONFIDENCE
-  ) {
+  // Scanic's documented success + corners result is authoritative here.
+  // Requiring its internal isValid flag as well can discard usable detections;
+  // Havestra applies its own corner geometry, visibility, and image-quality checks.
+  if (!result.success || !result.corners) {
     return null;
   }
 
@@ -143,7 +140,7 @@ export function getDocumentCandidate(
     areaRatio: geometry.areaRatio,
     aspectRatio: geometry.aspectRatio,
     sufficientlyVisible: geometry.sufficientlyVisible,
-    confidence: result.confidence,
+    confidence: result.confidence ?? 1,
     analysis: null,
   };
 }
